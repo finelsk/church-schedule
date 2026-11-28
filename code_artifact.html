@@ -155,7 +155,7 @@
       word-break: keep-all;
       overflow-wrap: anywhere;
       display: -webkit-box;
-      -webkit-line-clamp: 1;
+      -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
       pointer-events: auto;
@@ -1251,45 +1251,67 @@
       return getDefaultBroadcastStaffName();
     }
 
-    const CALENDAR_FONT_STANDARD = 12.5;
     const CALENDAR_FONT_MIN = 8;
+    let calendarFontMeasureCtx = null;
 
-    function overlapForSegment(weekCells, events, seg) {
-      let max = 0;
-      for (let c = seg.startCol; c <= seg.endCol; c++) {
-        const dateStr = weekCells[c].dateStr;
-        const count = events.filter((ev) => ev.startDate <= dateStr && ev.endDate >= dateStr).length;
-        if (count > max) max = count;
-      }
-      return max;
+    function getStandardBarFontPx() {
+      const probe = document.createElement('div');
+      probe.className = 'event-bar';
+      probe.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;';
+      document.body.appendChild(probe);
+      const px = parseFloat(window.getComputedStyle(probe).fontSize) || 12.5;
+      probe.remove();
+      return px;
     }
 
-    function calendarBarStyle(title, span, overlap, colWidth) {
-      const chars = Array.from(String(title || '')).length;
-      const width = Math.max(28, span * colWidth - 12);
-      const allowTwoLines = overlap <= 1;
-      const maxLines = allowTwoLines ? 2 : 1;
+    function measureBarTextWidth(text, fontPx) {
+      if (!calendarFontMeasureCtx) {
+        calendarFontMeasureCtx = document.createElement('canvas').getContext('2d');
+      }
+      calendarFontMeasureCtx.font = `600 ${fontPx}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+      return calendarFontMeasureCtx.measureText(text).width;
+    }
 
-      function capacity(fontPx, lines) {
-        const charW = fontPx * 0.96;
-        const perLine = Math.max(1, Math.floor(width / charW));
-        return perLine * lines;
+    function wrapBarLines(title, fontPx, maxWidth) {
+      const chars = Array.from(String(title || ''));
+      if (!chars.length) return [''];
+      const lines = [];
+      let current = '';
+      chars.forEach((ch) => {
+        const next = current + ch;
+        if (current && measureBarTextWidth(next, fontPx) > maxWidth) {
+          lines.push(current);
+          current = ch;
+        } else {
+          current = next;
+        }
+      });
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function calendarBarStyle(title, span, colWidth, standardPx) {
+      const width = Math.max(36, span * colWidth - 14);
+      const defaultLineH = Math.round(standardPx * 1.2);
+
+      const atDefault = wrapBarLines(title, standardPx, width);
+      if (atDefault.length <= 2) {
+        const lines = Math.max(1, atDefault.length);
+        return {
+          fontPx: standardPx,
+          shrink: false,
+          lines,
+          lineH: defaultLineH,
+          barH: lines === 1 ? 22 : 22 + defaultLineH
+        };
       }
 
-      let fontPx = CALENDAR_FONT_STANDARD;
-      if (chars <= capacity(fontPx, 1)) {
-        return { fontPx, shrink: false, lines: 1, lineH: 15, barH: 22 };
-      }
-      if (allowTwoLines && chars <= capacity(fontPx, 2)) {
-        return { fontPx, shrink: false, lines: 2, lineH: 15, barH: 36 };
-      }
-      while (fontPx > CALENDAR_FONT_MIN && chars > capacity(fontPx, maxLines)) {
+      let fontPx = standardPx;
+      while (fontPx > CALENDAR_FONT_MIN && wrapBarLines(title, fontPx, width).length > 2) {
         fontPx -= 0.5;
       }
-      const perLine = Math.max(1, Math.floor(width / (fontPx * 0.96)));
-      const lines = Math.min(maxLines, Math.max(1, Math.ceil(chars / perLine)));
       const lineH = Math.max(11, Math.round(fontPx * 1.2));
-      return { fontPx, shrink: true, lines, lineH, barH: lines * lineH + 4 };
+      return { fontPx, shrink: true, lines: 2, lineH, barH: 2 * lineH + 4 };
     }
 
     function getEventDisplayTitle(ev) {
@@ -1706,13 +1728,13 @@
       const BAR_TOP = 28;
 
       const colWidth = (calendarGrid.clientWidth || calendarViewContainer.clientWidth || 980) / 7;
+      const standardPx = getStandardBarFontPx();
 
       for (let week = 0; week < cells.length / 7; week++) {
         const weekCells = cells.slice(week * 7, week * 7 + 7);
         const segments = buildWeekEventSegments(weekCells, filteredList).map((seg) => {
           const title = getEventDisplayTitle(seg.ev);
-          const overlap = overlapForSegment(weekCells, filteredList, seg);
-          const style = calendarBarStyle(title, seg.span, overlap, colWidth);
+          const style = calendarBarStyle(title, seg.span, colWidth, standardPx);
           return { ...seg, title, ...style };
         });
 
