@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>교회 일정관리</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -162,6 +162,50 @@
 
     .event-bar:hover {
       filter: brightness(0.92);
+    }
+
+    .event-bar.is-compact {
+      white-space: nowrap;
+      word-break: normal;
+      overflow-wrap: normal;
+      overflow: hidden;
+      text-overflow: clip;
+      line-height: 1.2;
+    }
+
+    body.layout-landscape #todayDetailBanner {
+      display: none;
+    }
+    body.layout-landscape #appMainContainer {
+      max-width: none;
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+    body.layout-landscape .calendar-day {
+      min-height: 72px;
+    }
+
+    body.force-rotate {
+      position: fixed;
+      inset: 0;
+      width: 100vh;
+      height: 100vw;
+      overflow: auto;
+      transform: rotate(90deg);
+      transform-origin: top left;
+      top: 0;
+      left: 100%;
+    }
+    body.force-portrait-rotate {
+      position: fixed;
+      inset: 0;
+      width: 100vh;
+      height: 100vw;
+      overflow: auto;
+      transform: rotate(-90deg);
+      transform-origin: top right;
+      top: 0;
+      right: 100%;
     }
 
     /* 기본 브라우저 date/time 인풋 아이콘 숨김 처리 후 커스텀 버튼 연동 */
@@ -355,10 +399,10 @@
         <!-- 달력보기 | 목록보기 구분선(divide-x) 적용 토글 -->
         <div class="inline-flex items-center rounded-md border border-gray-300 bg-gray-50 overflow-hidden divide-x divide-gray-300">
           <button id="btnViewCalendar" class="px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white text-[#3B6EA5] transition">
-            달력보기
+            달력
           </button>
           <button id="btnViewList" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition">
-            목록보기
+            목록
           </button>
         </div>
 
@@ -405,14 +449,26 @@
         <button
           id="btnSyncGimhae"
           type="button"
-          title="설정: 로그인·일정 연동·방송실 담당자"
-          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white hover:bg-blue-50 text-[#2B588C] border border-[#9EC0E8] text-xs sm:text-sm font-medium rounded-md shadow-2xs transition"
+          title="설정"
+          aria-label="설정"
+          class="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-blue-50 text-[#2B588C] border border-[#9EC0E8] rounded-md shadow-2xs transition"
         >
           <svg id="syncSpinIcon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#3B6EA5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
-          <span>설정</span>
+        </button>
+
+        <button
+          id="btnToggleOrientation"
+          type="button"
+          title="가로/세로 화면 전환"
+          aria-label="가로/세로 화면 전환"
+          class="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-blue-50 text-[#2B588C] border border-[#9EC0E8] rounded-md shadow-2xs transition"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#3B6EA5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
         </button>
 
         <!-- 일정등록 버튼 -->
@@ -420,7 +476,7 @@
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
           </svg>
-          <span>일정등록</span>
+          <span>일정</span>
         </button>
       </div>
     </div>
@@ -619,7 +675,7 @@
           <input
             type="text"
             id="inputLocation"
-            placeholder="장소"
+            placeholder="장소 (기본: 대강당)"
             class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
           />
         </div>
@@ -783,7 +839,7 @@
   <!-- 알림 토스트 메시지 -->
   <div
     id="toastMessage"
-    class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] hidden items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg text-white text-xs sm:text-sm font-medium bg-gray-800 transition-all"
+    class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] hidden items-center gap-2 px-4 py-2.5 rounded-lg text-white text-xs sm:text-sm font-medium bg-slate-900/45 backdrop-blur-md border border-white/20 shadow-none transition-all"
   ></div>
 
   <script>
@@ -796,6 +852,8 @@
     const STORAGE_KEY = 'gimhae_church_schedules_v3';
     const SETTINGS_KEY = 'gimhae_church_settings_v1';
     const REMOTE_META_KEY = 'gimhae_church_remote_meta_v1';
+    const LAYOUT_KEY = 'gimhae_church_layout_mode_v1';
+    const DEFAULT_LOCATION = '대강당';
     const GIMHAE_CALENDAR_URL = 'https://ghc.jbch.org/newsnotice/church_sche/calendar.php?flag=1&chId=42';
     const SCHEDULE_API = 'https://ghc.jbch.org/newsnotice/church_sche/listSchedule.php';
     const LOCAL_SCHEDULE_PROXY = 'http://127.0.0.1:8765/api/schedules?url=';
@@ -1132,6 +1190,12 @@
       return getDefaultBroadcastStaffName();
     }
 
+    function shortenCalendarTitle(title, span) {
+      const chars = Array.from(String(title || ''));
+      if (span >= 3 || chars.length <= 9) return String(title || '');
+      return `${chars.slice(0, 4).join('')}...${chars.slice(-3).join('')}`;
+    }
+
     function getEventDisplayTitle(ev) {
       applyRemoteMeta(ev);
       const base = getEventBaseTitle(ev);
@@ -1288,8 +1352,8 @@
       const toastEl = document.getElementById('toastMessage');
       if (!toastEl) return;
       toastEl.textContent = message;
-      toastEl.className = `no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg text-white text-xs sm:text-sm font-medium transition-all ${
-        isError ? 'bg-red-600' : 'bg-gray-800'
+      toastEl.className = `no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2.5 rounded-lg text-white text-xs sm:text-sm font-medium backdrop-blur-md border border-white/20 shadow-none transition-all ${
+        isError ? 'bg-red-600/50' : 'bg-slate-900/45'
       }`;
       if (toastTimer) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => {
@@ -1555,8 +1619,10 @@
       for (let week = 0; week < cells.length / 7; week++) {
         const weekCells = cells.slice(week * 7, week * 7 + 7);
         const segments = buildWeekEventSegments(weekCells, filteredList).map((seg) => {
-          const title = getEventDisplayTitle(seg.ev);
-          return { ...seg, title, barH: estimateBarHeight(title, seg.span) };
+          const fullTitle = getEventDisplayTitle(seg.ev);
+          const title = shortenCalendarTitle(fullTitle, seg.span);
+          const compact = title !== fullTitle;
+          return { ...seg, fullTitle, title, compact, barH: compact ? LINE_H + 6 : estimateBarHeight(title, seg.span) };
         });
 
         // 줄(lane)별 누적 높이로 배치해 긴 제목(방송 담당자 포함)이 잘리지 않게 한다
@@ -1611,9 +1677,9 @@
         segments.forEach((seg) => {
           const bar = document.createElement('div');
           const displayTitle = seg.title;
-          bar.className = 'event-bar';
+          bar.className = seg.compact ? 'event-bar is-compact' : 'event-bar';
           bar.setAttribute('data-event-id', seg.ev.id);
-          bar.title = `${displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
+          bar.title = `${seg.fullTitle || displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
           bar.textContent = displayTitle;
           bar.style.background = colorForLane(seg.lane);
           const inset = 2;
@@ -1735,7 +1801,7 @@
       refreshManagerOptions('');
       managerInput.value = '';
       phoneInput.value = '';
-      locationInput.value = '';
+      locationInput.value = DEFAULT_LOCATION;
       memoInput.value = '';
 
       btnDeleteEvent.classList.add('hidden');
@@ -1760,7 +1826,7 @@
       refreshManagerOptions(ev.manager || '');
       managerInput.value = ev.manager || '';
       phoneInput.value = ev.phone || '';
-      locationInput.value = ev.location || '';
+      locationInput.value = ev.location || DEFAULT_LOCATION;
       memoInput.value = ev.memo || '';
       if (!phoneInput.value) applyManagerPhoneFromSettings();
 
@@ -1789,7 +1855,7 @@
       const endTime = endTimeInput.value || '22:00';
       const manager = managerInput.value.trim();
       const phone = phoneInput.value.replace(/\D/g, '');
-      const location = locationInput.value.trim();
+      const location = locationInput.value.trim() || DEFAULT_LOCATION;
       const memo = memoInput.value.trim();
 
       if (!rawTitle) {
@@ -2265,7 +2331,7 @@
         endTime: end.time || '',
         manager: '',
         phone: '',
-        location: '',
+        location: DEFAULT_LOCATION,
         memo: '',
         remote: true,
         source: feedKey,
@@ -2322,7 +2388,8 @@
         const detail = packed ? packed.data : null;
         const placeInfo = places[String(ev.remoteId || '')] || {};
         const next = { ...ev };
-        if (placeInfo.place && !next.location) next.location = placeInfo.place;
+        if (placeInfo.place) next.location = placeInfo.place;
+        if (!next.location) next.location = DEFAULT_LOCATION;
         if (placeInfo.speaker) next.speaker = placeInfo.speaker;
         if (detail && detail.speaker) next.speaker = detail.speaker;
         if (detail && detail.title) {
@@ -2533,6 +2600,57 @@
     btnViewCalendar.addEventListener('click', switchToCalendarView);
     btnViewList.addEventListener('click', switchToListView);
 
+    let layoutMode = 'auto';
+    try {
+      const savedLayout = localStorage.getItem(LAYOUT_KEY);
+      if (savedLayout === 'landscape' || savedLayout === 'portrait' || savedLayout === 'auto') {
+        layoutMode = savedLayout;
+      }
+    } catch (err) {
+      layoutMode = 'auto';
+    }
+
+    function isDeviceLandscape() {
+      if (window.matchMedia) {
+        return window.matchMedia('(orientation: landscape)').matches;
+      }
+      return window.innerWidth > window.innerHeight;
+    }
+
+    function applyLayoutMode() {
+      const deviceLandscape = isDeviceLandscape();
+      const landscape = layoutMode === 'landscape' || (layoutMode === 'auto' && deviceLandscape);
+      document.body.classList.toggle('layout-landscape', landscape);
+      document.body.classList.toggle('force-rotate', layoutMode === 'landscape' && !deviceLandscape);
+      document.body.classList.toggle('force-portrait-rotate', layoutMode === 'portrait' && deviceLandscape);
+      const rotateBtn = document.getElementById('btnToggleOrientation');
+      if (rotateBtn) {
+        rotateBtn.title = landscape ? '세로 화면으로 전환' : '가로 화면으로 전환';
+        rotateBtn.setAttribute('aria-pressed', landscape ? 'true' : 'false');
+      }
+    }
+
+    document.getElementById('btnToggleOrientation').addEventListener('click', () => {
+      const deviceLandscape = isDeviceLandscape();
+      const currentlyLandscape = layoutMode === 'landscape' || (layoutMode === 'auto' && deviceLandscape);
+      layoutMode = currentlyLandscape ? 'portrait' : 'landscape';
+      try {
+        localStorage.setItem(LAYOUT_KEY, layoutMode);
+      } catch (err) {
+        console.warn(err);
+      }
+      applyLayoutMode();
+      renderAll();
+      showToast(layoutMode === 'landscape' ? '가로 화면으로 표시합니다.' : '세로 화면으로 표시합니다.');
+    });
+
+    window.addEventListener('orientationchange', () => {
+      if (layoutMode === 'auto') applyLayoutMode();
+    });
+    window.addEventListener('resize', () => {
+      if (layoutMode === 'auto') applyLayoutMode();
+    });
+
     // 출력 드롭다운 메뉴 제어
     const btnPrintMenuToggle = document.getElementById('btnPrintMenuToggle');
     const printDropdownMenu = document.getElementById('printDropdownMenu');
@@ -2732,6 +2850,7 @@
         loadSchedules();
       }
       refreshManagerOptions();
+      applyLayoutMode();
       renderAll();
       if (sharedOk) {
         showToast('공용 저장소에서 일정·방송담당자를 불러왔습니다.');
