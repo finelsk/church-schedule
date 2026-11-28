@@ -715,40 +715,59 @@
         </section>
 
         <!-- 2. 방송실 담당자 -->
-        <section class="border border-gray-200 rounded-md p-4 space-y-3 bg-white">
+        <section class="border border-gray-200 rounded-md p-4 space-y-4 bg-white">
           <div class="flex items-baseline gap-2">
             <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#3B6EA5] text-white text-xs font-bold">2</span>
             <div>
               <div class="font-bold text-gray-800 text-sm sm:text-base">방송실 담당자</div>
-              <p class="text-xs text-gray-500 mt-0.5">일정등록 시 담당자로 선택되며, 강연회 표시의 방송 담당자로 사용됩니다</p>
+              <p class="text-xs text-gray-500 mt-0.5">달력의 |방송 _이름 표시와 일정등록 담당자 목록에 사용됩니다</p>
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto_auto] gap-2 items-end">
-            <div>
-              <label for="settingsStaffName" class="block text-xs font-semibold text-gray-600 mb-1">담당자 이름</label>
-              <input type="text" id="settingsStaffName" placeholder="예: 신이삭"
-                class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+          <div class="rounded-md border border-[#c5d8ef] bg-[#f3f7fc] p-3 space-y-2">
+            <div class="text-xs font-bold text-[#3B6EA5]">기본 방송담당자 (달력에 바로 반영)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+              <div>
+                <label for="broadcastStaffName" class="block text-xs font-semibold text-gray-600 mb-1">이름</label>
+                <input type="text" id="broadcastStaffName" placeholder="예: 한은철"
+                  class="w-full h-10 px-3 border border-gray-300 rounded-sm bg-white focus:outline-none focus:border-[#79A6DC]" />
+              </div>
+              <div>
+                <label for="broadcastStaffPhone" class="block text-xs font-semibold text-gray-600 mb-1">전화번호</label>
+                <input type="tel" id="broadcastStaffPhone" placeholder="숫자만 입력"
+                  class="w-full h-10 px-3 border border-gray-300 rounded-sm bg-white focus:outline-none focus:border-[#79A6DC]" />
+              </div>
+              <button type="button" id="btnSaveBroadcastStaff"
+                class="h-10 px-3.5 bg-[#3B6EA5] hover:bg-[#335f8f] text-white text-sm font-medium rounded-sm transition whitespace-nowrap">
+                방송담당자 저장
+              </button>
             </div>
-            <div>
-              <label for="settingsStaffPhone" class="block text-xs font-semibold text-gray-600 mb-1">전화번호</label>
-              <input type="tel" id="settingsStaffPhone" placeholder="숫자만 입력"
-                class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-gray-700">추가 담당자 (일정등록 선택용)</div>
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+              <div>
+                <label for="settingsStaffName" class="block text-xs font-semibold text-gray-600 mb-1">이름</label>
+                <input type="text" id="settingsStaffName" placeholder="추가할 담당자"
+                  class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+              </div>
+              <div>
+                <label for="settingsStaffPhone" class="block text-xs font-semibold text-gray-600 mb-1">전화번호</label>
+                <input type="tel" id="settingsStaffPhone" placeholder="숫자만 입력"
+                  class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+              </div>
+              <button type="button" id="btnAddStaff"
+                class="h-10 px-3.5 bg-[#79A6DC] hover:bg-[#6594CE] text-white text-sm font-medium rounded-sm transition whitespace-nowrap">
+                추가
+              </button>
             </div>
-            <button type="button" id="btnAddStaff"
-              class="h-10 px-3.5 bg-[#79A6DC] hover:bg-[#6594CE] text-white text-sm font-medium rounded-sm transition whitespace-nowrap">
-              추가
-            </button>
-            <button type="button" id="btnCancelStaffEdit"
-              class="hidden h-10 px-3 text-sm font-medium text-gray-600 border border-gray-300 rounded-sm hover:bg-gray-50 transition whitespace-nowrap">
-              취소
-            </button>
+            <button type="button" id="btnCancelStaffEdit" class="hidden text-xs text-gray-500 underline">추가 입력 취소</button>
           </div>
 
           <div id="staffListContainer" class="border border-gray-200 rounded divide-y divide-gray-100 bg-gray-50/50 min-h-[48px]">
             <!-- 담당자 목록 -->
           </div>
-          <p class="text-[11px] text-gray-500">목록의 첫 번째 담당자가 달력 표시의 기본 방송 담당자입니다. 행을 눌러 수정한 뒤 <strong>저장</strong>을 누르세요.</p>
         </section>
       </div>
 
@@ -940,37 +959,52 @@
       }
     }
 
-    function updateStaffSaveButton() {
-      const btn = document.getElementById('btnAddStaff');
-      const cancelBtn = document.getElementById('btnCancelStaffEdit');
-      if (!btn) return;
-      if (staffEditingIndex !== null && staffEditingIndex >= 0) {
-        btn.textContent = '저장';
-        if (cancelBtn) cancelBtn.classList.remove('hidden');
-      } else {
-        btn.textContent = '추가';
-        if (cancelBtn) cancelBtn.classList.add('hidden');
-      }
+    function fillBroadcastStaffForm() {
+      const nameEl = document.getElementById('broadcastStaffName');
+      const phoneEl = document.getElementById('broadcastStaffPhone');
+      const primary = appSettings.staffList[0];
+      if (nameEl) nameEl.value = primary ? primary.name : '';
+      if (phoneEl) phoneEl.value = primary ? (primary.phone || '') : '';
     }
 
-    function clearStaffEditForm() {
+    function clearExtraStaffForm() {
       staffEditingIndex = null;
       const nameEl = document.getElementById('settingsStaffName');
       const phoneEl = document.getElementById('settingsStaffPhone');
+      const btn = document.getElementById('btnAddStaff');
+      const cancelBtn = document.getElementById('btnCancelStaffEdit');
       if (nameEl) {
         nameEl.value = '';
         nameEl.removeAttribute('data-editing-idx');
       }
       if (phoneEl) phoneEl.value = '';
-      updateStaffSaveButton();
+      if (btn) btn.textContent = '추가';
+      if (cancelBtn) cancelBtn.classList.add('hidden');
     }
 
     function beginStaffEdit(idx) {
       const staff = appSettings.staffList[idx];
       if (!staff) return;
+
+      // 기본 방송담당자(0번)는 위쪽 전용 입력칸에서 바로 수정
+      if (idx === 0) {
+        fillBroadcastStaffForm();
+        clearExtraStaffForm();
+        const nameEl = document.getElementById('broadcastStaffName');
+        if (nameEl) {
+          nameEl.focus();
+          nameEl.select();
+        }
+        renderStaffList();
+        showToast('기본 방송담당자를 수정한 뒤 [방송담당자 저장]을 누르세요.');
+        return;
+      }
+
       staffEditingIndex = idx;
       const nameEl = document.getElementById('settingsStaffName');
       const phoneEl = document.getElementById('settingsStaffPhone');
+      const btn = document.getElementById('btnAddStaff');
+      const cancelBtn = document.getElementById('btnCancelStaffEdit');
       if (nameEl) {
         nameEl.value = staff.name;
         nameEl.setAttribute('data-editing-idx', String(idx));
@@ -978,9 +1012,43 @@
         nameEl.select();
       }
       if (phoneEl) phoneEl.value = staff.phone || '';
-      updateStaffSaveButton();
+      if (btn) btn.textContent = '저장';
+      if (cancelBtn) cancelBtn.classList.remove('hidden');
       renderStaffList();
-      showToast(`${idx === 0 ? '기본 방송담당자' : '담당자'}를 수정한 뒤 [저장]을 누르세요.`);
+      showToast('추가 담당자를 수정한 뒤 [저장]을 누르세요.');
+    }
+
+    async function saveBroadcastStaff() {
+      const nameEl = document.getElementById('broadcastStaffName');
+      const phoneEl = document.getElementById('broadcastStaffPhone');
+      const name = (nameEl && nameEl.value || '').trim();
+      const phone = (phoneEl && phoneEl.value || '').replace(/\D/g, '');
+      if (!name) {
+        showToast('기본 방송담당자 이름을 입력해 주세요.', true);
+        if (nameEl) nameEl.focus();
+        return false;
+      }
+
+      if (!appSettings.staffList.length) {
+        appSettings.staffList.push({ name, phone });
+      } else {
+        // 달력 방송 표시는 항상 0번. 이름만 바꿔도 0번을 덮어쓴다.
+        appSettings.staffList[0] = { name, phone };
+      }
+
+      const saved = await saveSettings();
+      fillBroadcastStaffForm();
+      clearExtraStaffForm();
+      renderStaffList();
+      refreshManagerOptions(name);
+      renderAll();
+      showToast(
+        saved
+          ? `기본 방송담당자가 "${name}"(으)로 저장되었습니다.`
+          : '로컬 저장 완료. 공용 동기화는 실패했습니다.',
+        !saved
+      );
+      return saved;
     }
 
     function getDefaultBroadcastStaffName() {
@@ -1056,6 +1124,8 @@
     }
 
     function fillSettingsForm() {
+      fillBroadcastStaffForm();
+      clearExtraStaffForm();
       renderStaffList();
       refreshManagerOptions();
     }
@@ -1065,7 +1135,7 @@
       if (!box) return;
       box.innerHTML = '';
       if (!appSettings.staffList.length) {
-        box.innerHTML = '<div class="px-3 py-3 text-xs text-gray-500">등록된 방송실 담당자가 없습니다.</div>';
+        box.innerHTML = '<div class="px-3 py-3 text-xs text-gray-500">등록된 담당자가 없습니다. 위에서 기본 방송담당자를 먼저 저장하세요.</div>';
         return;
       }
       appSettings.staffList.forEach((staff, idx) => {
@@ -2475,35 +2545,50 @@
       fetchGimhaeChurchSchedules(true);
     });
 
+    document.getElementById('broadcastStaffPhone').addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/[^0-9]/g, '');
+    });
+    document.getElementById('broadcastStaffName').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btnSaveBroadcastStaff').click();
+      }
+    });
+    document.getElementById('broadcastStaffPhone').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btnSaveBroadcastStaff').click();
+      }
+    });
+    document.getElementById('btnSaveBroadcastStaff').addEventListener('click', () => {
+      saveBroadcastStaff();
+    });
+
     document.getElementById('settingsStaffName').addEventListener('input', (e) => {
       if (!e.target.value.trim() && staffEditingIndex === null) {
         document.getElementById('settingsStaffPhone').value = '';
       }
     });
-
     document.getElementById('settingsStaffName').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         document.getElementById('btnAddStaff').click();
       } else if (e.key === 'Escape') {
-        clearStaffEditForm();
+        clearExtraStaffForm();
         renderStaffList();
       }
     });
-
     document.getElementById('settingsStaffPhone').addEventListener('input', (e) => {
       e.target.value = e.target.value.replace(/[^0-9]/g, '');
     });
-
     document.getElementById('settingsStaffPhone').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
         document.getElementById('btnAddStaff').click();
       }
     });
-
     document.getElementById('btnCancelStaffEdit').addEventListener('click', () => {
-      clearStaffEditForm();
+      clearExtraStaffForm();
       renderStaffList();
     });
 
@@ -2513,14 +2598,13 @@
       const name = nameEl.value.trim();
       const phone = phoneEl.value.replace(/\D/g, '');
       if (!name) {
-        showToast('방송실 담당자 이름을 입력해 주세요.', true);
+        showToast('추가할 담당자 이름을 입력해 주세요.', true);
         nameEl.focus();
         return;
       }
 
-      // DOM 속성이 아닌 메모리 인덱스로 수정해, 이름 변경 시 새 항목이 생기는 문제를 막는다
       const editingIdx = staffEditingIndex;
-      if (editingIdx !== null && editingIdx >= 0 && editingIdx < appSettings.staffList.length) {
+      if (editingIdx !== null && editingIdx >= 1 && editingIdx < appSettings.staffList.length) {
         const duplicateIdx = appSettings.staffList.findIndex((s, i) => i !== editingIdx && s.name === name);
         if (duplicateIdx >= 0) {
           showToast('같은 이름의 담당자가 이미 있습니다.', true);
@@ -2532,20 +2616,25 @@
         if (existing >= 0) {
           appSettings.staffList[existing].phone = phone;
         } else {
-          appSettings.staffList.push({ name, phone });
+          // 기본 방송담당자가 없으면 0번에 넣고, 있으면 추가 담당자로만 추가
+          if (!appSettings.staffList.length) {
+            appSettings.staffList.push({ name, phone });
+          } else {
+            appSettings.staffList.push({ name, phone });
+          }
         }
       }
 
       const saved = await saveSettings();
-      clearStaffEditForm();
+      fillBroadcastStaffForm();
+      clearExtraStaffForm();
       renderStaffList();
       refreshManagerOptions(name);
       renderAll();
-      if (saved) {
-        showToast('방송실 담당자를 저장했습니다. 달력 방송 표시가 갱신되었습니다.');
-      } else {
-        showToast('로컬에는 저장됐지만 공용 저장 동기화에 실패했습니다. 잠시 후 다시 저장해 주세요.', true);
-      }
+      showToast(
+        saved ? '추가 담당자를 저장했습니다.' : '로컬 저장 완료. 공용 동기화는 실패했습니다.',
+        !saved
+      );
     });
 
     document.getElementById('staffListContainer').addEventListener('click', async (e) => {
@@ -2557,7 +2646,8 @@
         if (Number.isNaN(idx) || !appSettings.staffList[idx]) return;
         appSettings.staffList.splice(idx, 1);
         const saved = await saveSettings();
-        clearStaffEditForm();
+        fillBroadcastStaffForm();
+        clearExtraStaffForm();
         renderStaffList();
         refreshManagerOptions();
         renderAll();
@@ -2569,9 +2659,9 @@
         if (idx > 0 && appSettings.staffList[idx]) {
           const item = appSettings.staffList.splice(idx, 1)[0];
           appSettings.staffList.unshift(item);
-          staffEditingIndex = null;
           const saved = await saveSettings();
-          clearStaffEditForm();
+          fillBroadcastStaffForm();
+          clearExtraStaffForm();
           renderStaffList();
           refreshManagerOptions();
           renderAll();
