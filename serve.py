@@ -196,6 +196,9 @@ class Handler(SimpleHTTPRequestHandler):
                     "speaker": value.get("speaker") or prev.get("speaker") or "",
                     "location": value.get("location") or prev.get("location") or "",
                     "baseTitle": value.get("baseTitle") or prev.get("baseTitle") or "",
+                    "manager": value.get("manager") or prev.get("manager") or "",
+                    "phone": value.get("phone") or prev.get("phone") or "",
+                    "memo": value.get("memo") or prev.get("memo") or "",
                 }
             current["remoteMeta"] = merged
         saved = write_store(current)

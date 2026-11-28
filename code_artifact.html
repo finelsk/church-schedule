@@ -855,9 +855,12 @@
       const next = {
         speaker: ev.speaker || prev.speaker || '',
         location: ev.location || prev.location || '',
-        baseTitle: ev.baseTitle || prev.baseTitle || ''
+        baseTitle: ev.baseTitle || prev.baseTitle || '',
+        manager: ev.manager || prev.manager || '',
+        phone: ev.phone || prev.phone || '',
+        memo: ev.memo || prev.memo || ''
       };
-      if (!next.speaker && !next.location && !next.baseTitle) return;
+      if (!next.speaker && !next.location && !next.baseTitle && !next.manager) return;
       remoteMetaCache[key] = next;
     }
 
@@ -868,11 +871,27 @@
       if (!ev.speaker && cached.speaker) ev.speaker = cached.speaker;
       if (!ev.location && cached.location) ev.location = cached.location;
       if (!ev.baseTitle && cached.baseTitle) ev.baseTitle = cached.baseTitle;
+      if (!ev.manager && cached.manager) ev.manager = cached.manager;
+      if (!ev.phone && cached.phone) ev.phone = cached.phone;
+      if (!ev.memo && cached.memo) ev.memo = cached.memo;
       return ev;
     }
 
+    function isPlaceholderEvent(ev) {
+      const id = String((ev && ev.id) || '');
+      return !ev || !id || id === 'ghc-today-01' || id.startsWith('ghc-');
+    }
+
+    function isRemoteEvent(ev) {
+      return !!(ev && (ev.remote || String(ev.id || '').startsWith('remote-')));
+    }
+
+    function getPersistableSchedules() {
+      return schedules.filter((ev) => ev && ev.id && !isPlaceholderEvent(ev));
+    }
+
     function getLocalSchedulesOnly() {
-      return schedules.filter((ev) => ev && !ev.remote && !String(ev.id || '').startsWith('remote-'));
+      return getPersistableSchedules().filter((ev) => !isRemoteEvent(ev));
     }
 
     function loadSettingsFromObject(parsed) {
@@ -910,7 +929,7 @@
       const includeRemoteMeta = options.includeRemoteMeta !== false;
       const payload = {};
       if (includeSettings) payload.settings = appSettings;
-      if (includeSchedules) payload.schedules = getLocalSchedulesOnly();
+      if (includeSchedules) payload.schedules = getPersistableSchedules();
       if (includeRemoteMeta) payload.remoteMeta = remoteMetaCache;
       try {
         const res = await fetch(storeApiUrl(), {
@@ -944,7 +963,11 @@
           saveRemoteMetaCache();
         }
         if (Array.isArray(data.schedules)) {
-          schedules = data.schedules.filter((ev) => ev && ev.id && !ev.remote && !String(ev.id).startsWith('remote-'));
+          schedules = data.schedules.filter((ev) => ev && ev.id && !isPlaceholderEvent(ev));
+          schedules.forEach((ev) => {
+            applyRemoteMeta(ev);
+            rememberRemoteMeta(ev);
+          });
         }
         saveSettingsLocal();
         try {
@@ -1103,14 +1126,20 @@
       return m ? m[1] : '';
     }
 
+    function getEventBroadcastName(ev) {
+      const assigned = String((ev && ev.manager) || '').trim();
+      if (assigned) return assigned;
+      return getDefaultBroadcastStaffName();
+    }
+
     function getEventDisplayTitle(ev) {
       applyRemoteMeta(ev);
       const base = getEventBaseTitle(ev);
       const speaker = resolveSpeakerShort(ev);
-      const broadcast = getDefaultBroadcastStaffName();
+      const broadcast = getEventBroadcastName(ev);
       const isSeminarLike = !!(ev && (ev.source === 'seminar' || ev.speaker || speaker || (ev.title || '').includes('강연회')));
 
-      // 강연회: 제목_강사P |방송 _담당자
+      // 강연회: 제목_강사P |방송 _담당자(해당 일정에 지정된 사람, 없으면 기본)
       if (isSeminarLike) {
         if (speaker && broadcast) return `${base}_${speaker} |방송 _${broadcast}`;
         if (speaker) return `${base}_${speaker}`;
@@ -1118,7 +1147,6 @@
         return base;
       }
 
-      // 직접 등록한 일반 일정도 방송 담당자 표시
       if (broadcast) return `${base} |방송 _${broadcast}`;
       return base;
     }
@@ -1230,15 +1258,8 @@
         if (!saved) return;
         const parsed = JSON.parse(saved);
         if (!Array.isArray(parsed)) return;
-        schedules = parsed.filter((ev) => {
-          if (!ev || !ev.id) return false;
-          const id = String(ev.id);
-          // 원격 동기화 일정은 매번 서버에서 다시 가져온다
-          if (id === 'ghc-today-01' || id.startsWith('ghc-') || id.startsWith('remote-') || ev.remote) {
-            return false;
-          }
-          return true;
-        });
+        schedules = parsed.filter((ev) => ev && ev.id && !isPlaceholderEvent(ev));
+        schedules.forEach((ev) => applyRemoteMeta(ev));
       } catch (e) {
         console.warn('저장된 일정 로드 실패:', e);
       }
@@ -1248,14 +1269,14 @@
      * 로컬 + 공용 저장소에 일정 저장
      */
     function saveSchedulesToStorage() {
+      const persistable = getPersistableSchedules();
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(getLocalSchedulesOnly().concat(
-          schedules.filter((ev) => ev && (ev.remote || String(ev.id || '').startsWith('remote-')))
-        )));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
       } catch (e) {
         console.warn('일정 저장 실패:', e);
       }
-      // 일정 저장 시에도 현재 방송담당자·강사 메타를 함께 유지한다
+      persistable.forEach((ev) => rememberRemoteMeta(ev));
+      saveRemoteMetaCache();
       pushSharedStore({ includeSchedules: true, includeSettings: true, includeRemoteMeta: true });
     }
 
@@ -1789,7 +1810,9 @@
       }
 
       const existingId = eventIdInput.value;
+      const existing = existingId ? schedules.find((item) => item.id === existingId) : null;
       const eventObj = {
+        ...(existing || {}),
         id: existingId || `evt-${Date.now()}`,
         title: rawTitle,
         startDate,
@@ -1799,9 +1822,25 @@
         manager,
         phone,
         location,
-        memo,
-        remote: false
+        memo
       };
+
+      if (existing && isRemoteEvent(existing)) {
+        eventObj.remote = true;
+        eventObj.source = existing.source;
+        eventObj.remoteId = existing.remoteId;
+        eventObj.speaker = existing.speaker || eventObj.speaker || '';
+        eventObj.baseTitle = existing.baseTitle || getEventBaseTitle({ title: rawTitle });
+      } else {
+        eventObj.remote = false;
+        if (existing && existing.speaker) eventObj.speaker = existing.speaker;
+        eventObj.baseTitle = getEventBaseTitle({
+          title: rawTitle,
+          baseTitle: existing && existing.baseTitle
+        });
+      }
+
+      rememberRemoteMeta(eventObj);
 
       if (existingId) {
         const idx = schedules.findIndex(item => item.id === existingId);
@@ -2283,8 +2322,7 @@
         const detail = packed ? packed.data : null;
         const placeInfo = places[String(ev.remoteId || '')] || {};
         const next = { ...ev };
-        // 장소/강사는 새 값이 있을 때만 갱신해, 수정 중 기존 강사 정보가 지워지지 않게 한다
-        if (placeInfo.place) next.location = placeInfo.place;
+        if (placeInfo.place && !next.location) next.location = placeInfo.place;
         if (placeInfo.speaker) next.speaker = placeInfo.speaker;
         if (detail && detail.speaker) next.speaker = detail.speaker;
         if (detail && detail.title) {
@@ -2294,6 +2332,7 @@
         if (!next.speaker && ev.speaker) next.speaker = ev.speaker;
         if (!next.location && ev.location) next.location = ev.location;
         if (!next.baseTitle && ev.baseTitle) next.baseTitle = ev.baseTitle;
+        if (!next.manager && ev.manager) next.manager = ev.manager;
         rememberRemoteMeta(next);
         return next;
       });
@@ -2325,8 +2364,11 @@
             ? {
                 ...ev,
                 speaker: ev.speaker || old.speaker || '',
-                location: ev.location || old.location || '',
-                baseTitle: ev.baseTitle || old.baseTitle || ''
+                location: old.location || ev.location || '',
+                baseTitle: ev.baseTitle || old.baseTitle || '',
+                manager: old.manager || ev.manager || '',
+                phone: old.phone || ev.phone || '',
+                memo: old.memo || ev.memo || ''
               }
             : { ...ev };
           applyRemoteMeta(merged);
