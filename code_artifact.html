@@ -173,39 +173,61 @@
       line-height: 1.2;
     }
 
-    body.layout-landscape #todayDetailBanner {
+    html.is-fullscreen,
+    body.is-fullscreen {
+      height: 100%;
+      overflow: hidden;
+      background: #f4f6f9;
+    }
+    body.is-fullscreen #appMainContainer {
+      max-width: none;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 8px;
+      box-sizing: border-box;
+    }
+    body.is-fullscreen #todayDetailBanner {
       display: none;
     }
-    body.layout-landscape #appMainContainer {
-      max-width: none;
-      padding-top: 8px;
-      padding-bottom: 8px;
+    body.is-fullscreen #appToolbar {
+      flex-shrink: 0;
+      margin-bottom: 8px;
     }
-    body.layout-landscape .calendar-day {
-      min-height: 72px;
+    body.is-fullscreen #printAreaWrapper {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
     }
-
-    body.force-rotate {
-      position: fixed;
-      inset: 0;
-      width: 100vh;
-      height: 100vw;
+    body.is-fullscreen #calendarViewContainer:not(.hidden),
+    body.is-fullscreen #listViewContainer:not(.hidden) {
+      display: flex !important;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+    body.is-fullscreen #weekdayHeader {
+      flex-shrink: 0;
+    }
+    body.is-fullscreen #calendarGrid {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    body.is-fullscreen .calendar-week {
+      flex: 1 1 0;
+      min-height: 0 !important;
+    }
+    body.is-fullscreen .calendar-day {
+      min-height: 0;
+    }
+    body.is-fullscreen #listViewContainer:not(.hidden) #eventListBody {
       overflow: auto;
-      transform: rotate(90deg);
-      transform-origin: top left;
-      top: 0;
-      left: 100%;
-    }
-    body.force-portrait-rotate {
-      position: fixed;
-      inset: 0;
-      width: 100vh;
-      height: 100vw;
-      overflow: auto;
-      transform: rotate(-90deg);
-      transform-origin: top right;
-      top: 0;
-      right: 100%;
+      flex: 1;
     }
 
     /* 기본 브라우저 date/time 인풋 아이콘 숨김 처리 후 커스텀 버튼 연동 */
@@ -369,7 +391,7 @@
   <main id="appMainContainer" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
 
     <!-- 상단 컨트롤 바: 심플 제목(2026년 1월) + 좌우 월 이동 + 검색/목록/인쇄·JPG 출력 -->
-    <div class="no-print bg-white rounded-lg border border-gray-200 px-4 py-3 mb-3.5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+    <div id="appToolbar" class="no-print bg-white rounded-lg border border-gray-200 px-4 py-3 mb-3.5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-3">
       
       <!-- 좌측: 제목 (2026년 1월 형태) 및 월 이동 -->
       <div class="flex items-center justify-between md:justify-start gap-3">
@@ -462,8 +484,8 @@
         <button
           id="btnToggleOrientation"
           type="button"
-          title="가로/세로 화면 전환"
-          aria-label="가로/세로 화면 전환"
+          title="전체화면"
+          aria-label="전체화면"
           class="inline-flex items-center justify-center w-9 h-9 bg-white hover:bg-blue-50 text-[#2B588C] border border-[#9EC0E8] rounded-md shadow-2xs transition"
         >
           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#3B6EA5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -1640,7 +1662,12 @@
 
         const weekEl = document.createElement('div');
         weekEl.className = 'calendar-week';
-        weekEl.style.minHeight = `${weekMinHeight}px`;
+        if (document.body.classList.contains('is-fullscreen')) {
+          weekEl.style.minHeight = '0px';
+          weekEl.style.flex = '1 1 0';
+        } else {
+          weekEl.style.minHeight = `${weekMinHeight}px`;
+        }
 
         weekCells.forEach((cellInfo) => {
           const dayEl = document.createElement('div');
@@ -2600,16 +2627,6 @@
     btnViewCalendar.addEventListener('click', switchToCalendarView);
     btnViewList.addEventListener('click', switchToListView);
 
-    let layoutMode = 'auto';
-    try {
-      const savedLayout = localStorage.getItem(LAYOUT_KEY);
-      if (savedLayout === 'landscape' || savedLayout === 'portrait' || savedLayout === 'auto') {
-        layoutMode = savedLayout;
-      }
-    } catch (err) {
-      layoutMode = 'auto';
-    }
-
     function isDeviceLandscape() {
       if (window.matchMedia) {
         return window.matchMedia('(orientation: landscape)').matches;
@@ -2617,38 +2634,109 @@
       return window.innerWidth > window.innerHeight;
     }
 
-    function applyLayoutMode() {
-      const deviceLandscape = isDeviceLandscape();
-      const landscape = layoutMode === 'landscape' || (layoutMode === 'auto' && deviceLandscape);
-      document.body.classList.toggle('layout-landscape', landscape);
-      document.body.classList.toggle('force-rotate', layoutMode === 'landscape' && !deviceLandscape);
-      document.body.classList.toggle('force-portrait-rotate', layoutMode === 'portrait' && deviceLandscape);
+    function isFullscreenActive() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement || document.body.classList.contains('is-fullscreen'));
+    }
+
+    function updateRotateButton() {
       const rotateBtn = document.getElementById('btnToggleOrientation');
-      if (rotateBtn) {
-        rotateBtn.title = landscape ? '세로 화면으로 전환' : '가로 화면으로 전환';
-        rotateBtn.setAttribute('aria-pressed', landscape ? 'true' : 'false');
+      if (!rotateBtn) return;
+      const on = document.body.classList.contains('is-fullscreen');
+      rotateBtn.title = on ? '원래 화면으로' : '전체화면';
+      rotateBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      rotateBtn.classList.toggle('bg-blue-50', on);
+    }
+
+    function applyFullscreenLayout(on) {
+      document.documentElement.classList.toggle('is-fullscreen', on);
+      document.body.classList.toggle('is-fullscreen', on);
+      document.body.classList.toggle('layout-landscape', on || isDeviceLandscape());
+      updateRotateButton();
+      if (typeof renderAll === 'function' && calendarGrid) {
+        renderAll();
       }
     }
 
-    document.getElementById('btnToggleOrientation').addEventListener('click', () => {
-      const deviceLandscape = isDeviceLandscape();
-      const currentlyLandscape = layoutMode === 'landscape' || (layoutMode === 'auto' && deviceLandscape);
-      layoutMode = currentlyLandscape ? 'portrait' : 'landscape';
+    async function lockLandscapeIfPossible() {
       try {
-        localStorage.setItem(LAYOUT_KEY, layoutMode);
+        if (screen.orientation && typeof screen.orientation.lock === 'function') {
+          await screen.orientation.lock('landscape');
+        }
+      } catch (err) {
+        // 브라우저가 잠금을 지원하지 않으면 현재 화면 크기에 맞춰 표시한다
+      }
+    }
+
+    async function unlockOrientationIfPossible() {
+      try {
+        if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+          screen.orientation.unlock();
+        }
       } catch (err) {
         console.warn(err);
       }
-      applyLayoutMode();
-      renderAll();
-      showToast(layoutMode === 'landscape' ? '가로 화면으로 표시합니다.' : '세로 화면으로 표시합니다.');
+    }
+
+    async function enterFullscreenView() {
+      const root = document.documentElement;
+      try {
+        if (root.requestFullscreen) {
+          await root.requestFullscreen();
+        } else if (root.webkitRequestFullscreen) {
+          root.webkitRequestFullscreen();
+        }
+      } catch (err) {
+        console.warn('전체화면 전환 실패, 화면 맞춤만 적용:', err);
+      }
+      await lockLandscapeIfPossible();
+      applyFullscreenLayout(true);
+      showToast('전체화면으로 표시합니다. 회전 버튼으로 원래 화면으로 돌아갈 수 있습니다.');
+    }
+
+    async function exitFullscreenView() {
+      await unlockOrientationIfPossible();
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+          document.webkitExitFullscreen();
+        }
+      } catch (err) {
+        console.warn(err);
+      }
+      applyFullscreenLayout(false);
+      showToast('원래 화면으로 돌아왔습니다.');
+    }
+
+    document.getElementById('btnToggleOrientation').addEventListener('click', () => {
+      if (document.body.classList.contains('is-fullscreen')) {
+        exitFullscreenView();
+      } else {
+        enterFullscreenView();
+      }
     });
 
+    function syncFullscreenFromBrowser() {
+      const nativeFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!nativeFs && document.body.classList.contains('is-fullscreen')) {
+        unlockOrientationIfPossible();
+        applyFullscreenLayout(false);
+      } else if (nativeFs && !document.body.classList.contains('is-fullscreen')) {
+        applyFullscreenLayout(true);
+      }
+    }
+    document.addEventListener('fullscreenchange', syncFullscreenFromBrowser);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenFromBrowser);
+
     window.addEventListener('orientationchange', () => {
-      if (layoutMode === 'auto') applyLayoutMode();
+      if (document.body.classList.contains('is-fullscreen')) {
+        setTimeout(() => renderAll(), 80);
+      }
     });
     window.addEventListener('resize', () => {
-      if (layoutMode === 'auto') applyLayoutMode();
+      if (document.body.classList.contains('is-fullscreen')) {
+        renderAll();
+      }
     });
 
     // 출력 드롭다운 메뉴 제어
@@ -2850,7 +2938,7 @@
         loadSchedules();
       }
       refreshManagerOptions();
-      applyLayoutMode();
+      updateRotateButton();
       renderAll();
       if (sharedOk) {
         showToast('공용 저장소에서 일정·방송담당자를 불러왔습니다.');
