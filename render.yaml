@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: church-schedule
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python serve.py
+    disk:
+      name: church-schedule-data
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1

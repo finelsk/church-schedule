@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>교회 일정관리</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'sans-serif'],
+          },
+          colors: {
+            modalHeader: '#79A6DC',
+            modalHeaderHover: '#6594CE',
+            churchPrimary: '#3B6EA5',
+            churchLight: '#EDF4FC',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+      background-color: #f4f6f9;
+      color: #222222;
+      font-size: clamp(13px, 1vw, 15px);
+    }
+
+    /* 화면 크기에 따른 탄력적(Fluid) 타이포그래피 클래스 */
+    .fluid-title {
+      font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+      line-height: 1.25;
+    }
+    .fluid-weekday {
+      font-size: clamp(0.75rem, 1.05vw, 0.95rem);
+    }
+    .fluid-day-num {
+      font-size: clamp(0.75rem, 1.05vw, 0.95rem);
+    }
+    .fluid-event-text {
+      font-size: clamp(0.68rem, 0.92vw, 0.84rem);
+      line-height: 1.28;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .fluid-today-header {
+      font-size: clamp(0.85rem, 1.15vw, 1rem);
+    }
+    .fluid-today-body {
+      font-size: clamp(0.78rem, 1vw, 0.9rem);
+    }
+
+    #calendarGrid {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .calendar-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .calendar-weekday {
+      border-right: 1px solid #e5e7eb;
+      padding: 10px 6px;
+    }
+
+    .calendar-weekday:nth-child(7n) {
+      border-right: none;
+    }
+
+    .calendar-week {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      border-bottom: 1px solid #e5e7eb;
+      min-height: 104px;
+    }
+
+    .calendar-week:last-child {
+      border-bottom: none;
+    }
+
+    .calendar-day {
+      border-right: 1px solid #e5e7eb;
+      padding: 6px 6px 8px;
+      min-height: inherit;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .calendar-day:nth-child(7n) {
+      border-right: none;
+    }
+
+    .calendar-day.is-other {
+      background: #f9fafb;
+      color: #9ca3af;
+    }
+
+    .calendar-day.is-today {
+      background: #FFF9E1;
+    }
+
+    .calendar-day:hover {
+      background: #eff6ff;
+    }
+
+    .calendar-day.is-today:hover {
+      background: #FFF3C4;
+    }
+
+    .calendar-day-num {
+      display: block;
+      text-align: right;
+      font-weight: 600;
+      line-height: 1.2;
+      margin-bottom: 4px;
+      font-size: clamp(0.75rem, 1.05vw, 0.95rem);
+    }
+
+    .week-bars {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 28px;
+      bottom: 4px;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .event-bar {
+      position: absolute;
+      min-height: 20px;
+      height: auto;
+      padding: 2px 7px;
+      box-sizing: border-box;
+      border-radius: 3px;
+      color: #fff;
+      font-weight: 600;
+      font-size: clamp(0.64rem, 0.86vw, 0.78rem);
+      line-height: 1.2;
+      white-space: normal;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      overflow: visible;
+      pointer-events: auto;
+      cursor: pointer;
+      box-shadow: none;
+    }
+
+    .event-bar:hover {
+      filter: brightness(0.92);
+    }
+
+    /* 기본 브라우저 date/time 인풋 아이콘 숨김 처리 후 커스텀 버튼 연동 */
+    input[type="date"]::-webkit-calendar-picker-indicator,
+    input[type="time"]::-webkit-calendar-picker-indicator {
+      opacity: 0;
+      position: absolute;
+      right: 0;
+      width: 40px;
+      height: 100%;
+      cursor: pointer;
+    }
+
+    /* 스크롤바 스타일링 */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f1f1;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* ===================================================================== */
+    /* A4 가로 1장 인쇄. flex/height:100% 조합은 미리보기를 빈 페이지로 만든다. */
+    /* ===================================================================== */
+    @media print {
+      @page {
+        size: A4 landscape;
+        margin: 1.2cm;
+      }
+
+      html, body {
+        display: block !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print,
+      #todayDetailBanner,
+      #listViewContainer,
+      #scheduleModalBackdrop,
+      #syncModalBackdrop,
+      #toastMessage,
+      #printDropdownMenu {
+        display: none !important;
+      }
+
+      #appMainContainer {
+        display: block !important;
+        max-width: none !important;
+        width: 100% !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+
+      #printAreaWrapper {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        height: calc(100vh - 0.1mm) !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+
+      #printHeaderTitle {
+        display: block !important;
+        flex: 0 0 auto !important;
+        text-align: center;
+        font-size: 16pt !important;
+        font-weight: 700 !important;
+        margin: 0 0 2mm !important;
+        color: #111827 !important;
+      }
+
+      #calendarViewContainer {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        border: 1px solid #94a3b8 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+      }
+
+      #weekdayHeader {
+        flex: 0 0 auto !important;
+      }
+
+      #calendarGrid {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+      }
+
+      .calendar-week {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+
+      .calendar-weekday {
+        padding: 1.5mm 1mm !important;
+        border-right: 1px solid #e5e7eb !important;
+      }
+
+      .calendar-weekday:nth-child(7n) {
+        border-right: none !important;
+      }
+
+      .calendar-day {
+        padding: 1mm 1.2mm !important;
+      }
+
+      .calendar-day.is-today {
+        background: #ffffff !important;
+      }
+
+      .calendar-day-num {
+        font-size: 8pt !important;
+        margin-bottom: 1mm !important;
+      }
+
+      .week-bars {
+        top: 5mm !important;
+      }
+
+      .event-bar {
+        height: auto !important;
+        min-height: 4.2mm !important;
+        line-height: 1.2 !important;
+        font-size: 7.5pt !important;
+        padding: 0.6mm 1.2mm !important;
+        border-radius: 0.6mm !important;
+        white-space: normal !important;
+        overflow: visible !important;
+        text-overflow: clip !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 메인 콘텐츠 영역 -->
+  <main id="appMainContainer" class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
+
+    <!-- 상단 컨트롤 바: 심플 제목(2026년 1월) + 좌우 월 이동 + 검색/목록/인쇄·JPG 출력 -->
+    <div class="no-print bg-white rounded-lg border border-gray-200 px-4 py-3 mb-3.5 shadow-xs flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      
+      <!-- 좌측: 제목 (2026년 1월 형태) 및 월 이동 -->
+      <div class="flex items-center justify-between md:justify-start gap-3">
+        <h1 id="currentMonthLabel" class="fluid-title font-bold text-gray-900 tracking-tight">
+          2026년 1월
+        </h1>
+
+        <div class="flex items-center border border-gray-300 rounded-md overflow-hidden bg-white">
+          <button id="btnPrevMonth" class="px-2.5 py-1.5 hover:bg-gray-100 text-gray-600 border-r border-gray-300 transition" aria-label="이전 달">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <button id="btnToday" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-700 hover:bg-gray-100 transition">
+            오늘
+          </button>
+          <button id="btnNextMonth" class="px-2.5 py-1.5 hover:bg-gray-100 text-gray-600 border-l border-gray-300 transition" aria-label="다음 달">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 우측: 달력보기 | 목록보기 + 출력(인쇄/JPG) + 로그인(ksm.jbch.org) + 일정등록 -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- 달력보기 | 목록보기 구분선(divide-x) 적용 토글 -->
+        <div class="inline-flex items-center rounded-md border border-gray-300 bg-gray-50 overflow-hidden divide-x divide-gray-300">
+          <button id="btnViewCalendar" class="px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white text-[#3B6EA5] transition">
+            달력보기
+          </button>
+          <button id="btnViewList" class="px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition">
+            목록보기
+          </button>
+        </div>
+
+        <!-- 목록보기 옆 인쇄 / JPG 이미지 출력 버튼 및 드롭다운 -->
+        <div class="relative">
+          <button
+            id="btnPrintMenuToggle"
+            type="button"
+            title="A4 인쇄 및 A3 고해상도 JPG 이미지 저장"
+            class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 border border-gray-300 rounded-md shadow-2xs transition"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            <span class="hidden sm:inline">출력</span>
+          </button>
+
+          <!-- 출력 옵션 드롭다운 -->
+          <div id="printDropdownMenu" class="hidden absolute right-0 mt-1.5 w-60 bg-white border border-gray-200 rounded-lg shadow-lg z-30 py-1.5">
+            <button
+              id="btnPrintA4"
+              type="button"
+              class="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-gray-700 hover:bg-blue-50 hover:text-[#3B6EA5] flex items-center gap-2 transition"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+              </svg>
+              <span>A4 가로 인쇄 (여백 최소)</span>
+            </button>
+            <button
+              id="btnExportJpg"
+              type="button"
+              class="w-full px-3.5 py-2 text-left text-xs sm:text-sm text-gray-700 hover:bg-blue-50 hover:text-[#3B6EA5] flex items-center gap-2 transition"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-gray-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>JPG 이미지 저장 (A3 가로)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 설정 (로그인 / 방송실 담당자) -->
+        <button
+          id="btnSyncGimhae"
+          type="button"
+          title="설정: 로그인·일정 연동·방송실 담당자"
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-white hover:bg-blue-50 text-[#2B588C] border border-[#9EC0E8] text-xs sm:text-sm font-medium rounded-md shadow-2xs transition"
+        >
+          <svg id="syncSpinIcon" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-[#3B6EA5]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>설정</span>
+        </button>
+
+        <!-- 일정등록 버튼 -->
+        <button id="btnOpenNewModalTop" class="inline-flex items-center gap-1 px-3 py-1.5 bg-[#79A6DC] hover:bg-[#6594CE] text-white text-xs sm:text-sm font-medium rounded-md shadow-2xs transition">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          <span>일정등록</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 오늘 일정 상세 표시 영역 -->
+    <section id="todayDetailBanner" class="no-print bg-[#EDF4FC] border border-[#CFE0F5] rounded-lg px-4 py-3.5 mb-4 shadow-2xs">
+      <div class="flex items-center gap-2 mb-2.5">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-[#3B6EA5]"></span>
+        <h2 id="todayBannerTitle" class="fluid-today-header font-bold text-[#1A3B63]">
+          오늘 일정
+        </h2>
+      </div>
+      <div id="todaySchedulesList" class="fluid-today-body space-y-2">
+        <!-- 오늘 일정 카드 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 인쇄 및 달력 메인 영역 -->
+    <div id="printAreaWrapper">
+      <!-- 인쇄 시에만 보이는 상단 제목 -->
+      <h1 id="printHeaderTitle" class="hidden">2026년 1월</h1>
+
+      <!-- 달력 보기 컨테이너 -->
+      <div id="calendarViewContainer" class="bg-white rounded-lg border border-gray-200 shadow-xs overflow-hidden">
+        <!-- 요일 헤더 (날짜 셀과 동일한 세로 구분선) -->
+        <div id="weekdayHeader" class="calendar-weekdays grid grid-cols-7 bg-gray-50 border-b border-gray-200 text-center font-bold fluid-weekday">
+          <div class="calendar-weekday text-red-600">일</div>
+          <div class="calendar-weekday text-gray-700">월</div>
+          <div class="calendar-weekday text-gray-700">화</div>
+          <div class="calendar-weekday text-gray-700">수</div>
+          <div class="calendar-weekday text-gray-700">목</div>
+          <div class="calendar-weekday text-gray-700">금</div>
+          <div class="calendar-weekday text-blue-600">토</div>
+        </div>
+
+        <!-- 날짜 그리드 -->
+        <div id="calendarGrid">
+          <!-- 자바스크립트로 주 단위 셀 동적 생성 -->
+        </div>
+      </div>
+
+      <!-- 목록 보기 컨테이너 -->
+      <div id="listViewContainer" class="hidden bg-white rounded-lg border border-gray-200 shadow-xs overflow-hidden">
+        <div class="bg-gray-50 px-4 py-3 border-b border-gray-200 flex items-center justify-between">
+          <h3 id="listMonthHeader" class="font-bold text-gray-800 text-sm sm:text-base">2026년 1월 일정 목록</h3>
+          <span class="text-xs text-gray-500">항목을 클릭하면 상세 내용을 수정할 수 있습니다</span>
+        </div>
+        <div id="eventListBody" class="divide-y divide-gray-200">
+          <!-- 목록 항목 동적 생성 -->
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 일정등록 / 수정 팝업 모달 (첨부 이미지 동일 레이아웃) -->
+  <!-- ===================================================================== -->
+  <div id="scheduleModalBackdrop" class="no-print fixed inset-0 bg-black/45 z-50 hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-white w-full max-w-[660px] rounded-sm shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[92vh]">
+      
+      <!-- 상단 하늘색 헤더 (#79A6DC) -->
+      <div class="bg-[#79A6DC] px-6 py-4">
+        <h3 id="modalHeaderTitle" class="text-white text-xl font-bold tracking-tight">일정등록</h3>
+      </div>
+
+      <!-- 본문 입력 폼 -->
+      <div class="p-6 overflow-y-auto space-y-4 text-sm text-gray-700">
+        <input type="hidden" id="eventId" />
+
+        <!-- 제목 -->
+        <div>
+          <label for="inputTitle" class="block font-bold text-gray-800 mb-1.5 text-[15px]">제목</label>
+          <input
+            type="text"
+            id="inputTitle"
+            placeholder="전체모임"
+            class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+          />
+        </div>
+
+        <!-- 시작일 / 시작시 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="inputStartDate" class="block font-bold text-gray-700 mb-1.5 text-[15px]">시작일</label>
+            <div class="relative flex items-center">
+              <input
+                type="date"
+                id="inputStartDate"
+                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+              />
+              <button
+                type="button"
+                onclick="openPicker('inputStartDate')"
+                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                aria-label="시작일 선택"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="inputStartTime" class="block font-bold text-gray-700 mb-1.5 text-[15px]">시작시</label>
+            <div class="relative flex items-center">
+              <input
+                type="time"
+                id="inputStartTime"
+                value="19:30"
+                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+              />
+              <button
+                type="button"
+                onclick="openPicker('inputStartTime')"
+                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                aria-label="시작시 선택"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 종료일 / 종료시 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="inputEndDate" class="block font-bold text-gray-700 mb-1.5 text-[15px]">종료일</label>
+            <div class="relative flex items-center">
+              <input
+                type="date"
+                id="inputEndDate"
+                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+              />
+              <button
+                type="button"
+                onclick="openPicker('inputEndDate')"
+                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                aria-label="종료일 선택"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label for="inputEndTime" class="block font-bold text-gray-700 mb-1.5 text-[15px]">종료시</label>
+            <div class="relative flex items-center">
+              <input
+                type="time"
+                id="inputEndTime"
+                value="22:00"
+                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+              />
+              <button
+                type="button"
+                onclick="openPicker('inputEndTime')"
+                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                aria-label="종료시 선택"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 담당자(드롭다운) / 연락처 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+          <div>
+            <select
+              id="inputManager"
+              class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 bg-white focus:outline-none focus:border-[#79A6DC]"
+            >
+              <option value="">담당자 선택</option>
+            </select>
+          </div>
+          <div>
+            <input
+              type="tel"
+              id="inputPhone"
+              placeholder="연락처 (번호만입력)"
+              class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+            />
+          </div>
+        </div>
+
+        <!-- 장소 -->
+        <div>
+          <input
+            type="text"
+            id="inputLocation"
+            placeholder="장소"
+            class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+          />
+        </div>
+
+        <!-- 메모 -->
+        <div>
+          <textarea
+            id="inputMemo"
+            rows="4"
+            placeholder="메모"
+            class="w-full p-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-600 focus:outline-none focus:border-[#79A6DC] resize-none"
+          ></textarea>
+        </div>
+      </div>
+
+      <!-- 하단 구분선 및 삭제 / 저장 / 닫기 버튼 -->
+      <div class="border-t border-gray-200 px-6 py-3.5 flex items-center justify-between bg-white">
+        <div>
+          <button
+            type="button"
+            id="btnDeleteEvent"
+            class="hidden text-sm font-medium text-red-600 hover:text-red-700 px-2 py-1 rounded hover:bg-red-50 transition"
+          >
+            삭제
+          </button>
+        </div>
+        <div class="flex items-center space-x-6">
+          <button
+            type="button"
+            id="btnSaveEvent"
+            class="text-[15px] font-medium text-gray-800 hover:text-[#3B6EA5] px-2 py-1 rounded hover:bg-gray-100 transition"
+          >
+            저장
+          </button>
+          <button
+            type="button"
+            id="btnCloseModal"
+            class="text-[15px] font-medium text-gray-800 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100 transition"
+          >
+            닫기
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- 설정: 1) 로그인·일정 연동  2) 방송실 담당자 -->
+  <!-- ===================================================================== -->
+  <div id="syncModalBackdrop" class="no-print fixed inset-0 bg-black/50 z-50 hidden items-center justify-center p-3 sm:p-4">
+    <div class="bg-white w-full max-w-[720px] rounded-sm shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[92vh]">
+      <div class="bg-[#79A6DC] px-6 py-4 flex items-center justify-between">
+        <div>
+          <h3 class="text-white text-lg sm:text-xl font-bold tracking-tight">설정</h3>
+          <p class="text-blue-50 text-xs mt-0.5">로그인 · 일정 연동 · 방송실 담당자</p>
+        </div>
+        <button type="button" id="btnCloseSyncModalTop" class="text-white/90 hover:text-white p-1" aria-label="창 닫기">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm text-gray-700">
+        <!-- 1. 로그인 / 일정 연동 -->
+        <section class="border border-gray-200 rounded-md p-4 space-y-3 bg-gray-50/60">
+          <div class="flex items-baseline gap-2">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#3B6EA5] text-white text-xs font-bold">1</span>
+            <div>
+              <div class="font-bold text-gray-800 text-sm sm:text-base">로그인 및 일정 가져오기</div>
+              <p class="text-xs text-gray-500 mt-0.5">ksm.jbch.org 로그인 후 김해교회(chId=42) 일정을 가져옵니다</p>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button type="button" id="btnOpenChurchLoginPopup"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#3B6EA5] hover:bg-[#2E5988] text-white text-xs sm:text-sm font-medium rounded shadow-2xs transition">
+              <span>ksm.jbch.org 로그인 창 열기</span>
+            </button>
+            <button type="button" id="btnRetryLiveFetch"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-gray-100 text-gray-800 border border-gray-300 text-xs sm:text-sm font-medium rounded shadow-2xs transition">
+              <span>일정 가져오기</span>
+            </button>
+          </div>
+
+          <div id="syncStatusBox" class="hidden p-3 rounded-md border space-y-1">
+            <div class="font-bold flex items-center gap-2 text-sm">
+              <span id="syncStatusDot" class="inline-block w-2.5 h-2.5 rounded-full bg-[#3B6EA5]"></span>
+              <span id="syncStatusTitle">일정 연동 상태</span>
+            </div>
+            <p id="syncStatusDesc" class="text-xs leading-relaxed text-gray-700"></p>
+          </div>
+        </section>
+
+        <!-- 2. 방송실 담당자 -->
+        <section class="border border-gray-200 rounded-md p-4 space-y-3 bg-white">
+          <div class="flex items-baseline gap-2">
+            <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#3B6EA5] text-white text-xs font-bold">2</span>
+            <div>
+              <div class="font-bold text-gray-800 text-sm sm:text-base">방송실 담당자</div>
+              <p class="text-xs text-gray-500 mt-0.5">일정등록 시 담당자로 선택되며, 강연회 표시의 방송 담당자로 사용됩니다</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+            <div>
+              <label for="settingsStaffName" class="block text-xs font-semibold text-gray-600 mb-1">담당자 이름</label>
+              <input type="text" id="settingsStaffName" placeholder="예: 신이삭"
+                class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+            </div>
+            <div>
+              <label for="settingsStaffPhone" class="block text-xs font-semibold text-gray-600 mb-1">전화번호</label>
+              <input type="tel" id="settingsStaffPhone" placeholder="숫자만 입력"
+                class="w-full h-10 px-3 border border-gray-300 rounded-sm focus:outline-none focus:border-[#79A6DC]" />
+            </div>
+            <button type="button" id="btnAddStaff"
+              class="h-10 px-3.5 bg-[#79A6DC] hover:bg-[#6594CE] text-white text-sm font-medium rounded-sm transition whitespace-nowrap">
+              추가
+            </button>
+          </div>
+
+          <div id="staffListContainer" class="border border-gray-200 rounded divide-y divide-gray-100 bg-gray-50/50 min-h-[48px]">
+            <!-- 담당자 목록 -->
+          </div>
+          <p class="text-[11px] text-gray-500">목록의 첫 번째 담당자가 달력 강연회 표시의 기본 방송 담당자로 사용됩니다.</p>
+        </section>
+      </div>
+
+      <div class="border-t border-gray-200 px-6 py-3.5 flex items-center justify-end bg-white">
+        <button type="button" id="btnCloseSyncModal"
+          class="text-[15px] font-medium text-gray-800 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100 transition">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 알림 토스트 메시지 -->
+  <div
+    id="toastMessage"
+    class="no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] hidden items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg text-white text-xs sm:text-sm font-medium bg-gray-800 transition-all"
+  ></div>
+
+  <script>
+    /**
+     * 교회 일정관리 애플리케이션
+     * - ksm.jbch.org 로그인 연동 및 김해교회(ghc.jbch.org/newsnotice/church_sche/calendar.php?flag=1&chId=42) 성경강연회 일정 추출
+     * - A3 세로 300DPI(3508 x 4961 px) JPG. 인쇄 시 1페이지가 되도록 JFIF 해상도를 300dpi로 기록
+     */
+
+    const STORAGE_KEY = 'gimhae_church_schedules_v3';
+    const SETTINGS_KEY = 'gimhae_church_settings_v1';
+    const REMOTE_META_KEY = 'gimhae_church_remote_meta_v1';
+    const GIMHAE_CALENDAR_URL = 'https://ghc.jbch.org/newsnotice/church_sche/calendar.php?flag=1&chId=42';
+    const SCHEDULE_API = 'https://ghc.jbch.org/newsnotice/church_sche/listSchedule.php';
+    const LOCAL_SCHEDULE_PROXY = 'http://127.0.0.1:8765/api/schedules?url=';
+    const LOCAL_DETAIL_PROXY = 'http://127.0.0.1:8765/api/seminar-detail?id=';
+    const LOCAL_STORE_URL = 'http://127.0.0.1:8765/api/store';
+    const KSM_LOGIN_URL = 'https://ksm.jbch.org';
+    const SCHEDULE_FEEDS = [
+      { key: 'church', label: '교회일정', query: 'gCode=&chId=42' },
+      { key: 'seminar', label: '성경강연회', query: 'sw_sche=2&chId=42' },
+      { key: 'world', label: '세계선교', query: 'sw_sche=3&chId=42' },
+      { key: 'notice', label: '공지사항', query: 'sw_sche=8&gCode=&chId=42' }
+    ];
+    const BAR_COLORS = ['#4A76AC', '#2F8F6B', '#C2783A', '#7A5EA8', '#2E7D9A', '#B85A74', '#6B7C3F', '#4B6FA8'];
+
+    let appSettings = {
+      staffList: []
+    };
+    let remoteMetaCache = {};
+
+    function isServedOverHttp() {
+      return location.protocol === 'http:' || location.protocol === 'https:';
+    }
+
+    function storeApiUrl() {
+      if (isServedOverHttp()) return `${location.origin}/api/store`;
+      return LOCAL_STORE_URL;
+    }
+
+    function remoteMetaKey(ev) {
+      return `${(ev && ev.source) || ''}|${(ev && (ev.remoteId || ev.id)) || ''}`;
+    }
+
+    function loadRemoteMetaCache() {
+      try {
+        const raw = localStorage.getItem(REMOTE_META_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        remoteMetaCache = parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (err) {
+        remoteMetaCache = {};
+      }
+    }
+
+    function saveRemoteMetaCache() {
+      try {
+        localStorage.setItem(REMOTE_META_KEY, JSON.stringify(remoteMetaCache));
+      } catch (err) {
+        console.warn('원격 메타 캐시 저장 실패:', err);
+      }
+    }
+
+    function rememberRemoteMeta(ev) {
+      if (!ev || !(ev.remote || String(ev.id || '').startsWith('remote-'))) return;
+      const key = remoteMetaKey(ev);
+      if (!key || key === '|') return;
+      const prev = remoteMetaCache[key] || {};
+      const next = {
+        speaker: ev.speaker || prev.speaker || '',
+        location: ev.location || prev.location || '',
+        baseTitle: ev.baseTitle || prev.baseTitle || ''
+      };
+      if (!next.speaker && !next.location && !next.baseTitle) return;
+      remoteMetaCache[key] = next;
+    }
+
+    function applyRemoteMeta(ev) {
+      if (!ev) return ev;
+      const cached = remoteMetaCache[remoteMetaKey(ev)];
+      if (!cached) return ev;
+      if (!ev.speaker && cached.speaker) ev.speaker = cached.speaker;
+      if (!ev.location && cached.location) ev.location = cached.location;
+      if (!ev.baseTitle && cached.baseTitle) ev.baseTitle = cached.baseTitle;
+      return ev;
+    }
+
+    function getLocalSchedulesOnly() {
+      return schedules.filter((ev) => ev && !ev.remote && !String(ev.id || '').startsWith('remote-'));
+    }
+
+    function loadSettingsFromObject(parsed) {
+      appSettings = {
+        staffList: Array.isArray(parsed && parsed.staffList)
+          ? parsed.staffList.filter((s) => s && s.name).map((s) => ({
+              name: String(s.name).trim(),
+              phone: String(s.phone || '').replace(/\D/g, '')
+            }))
+          : []
+      };
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_KEY);
+        if (!raw) return;
+        loadSettingsFromObject(JSON.parse(raw));
+      } catch (err) {
+        console.warn('설정 로드 실패:', err);
+      }
+    }
+
+    function saveSettingsLocal() {
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(appSettings));
+      } catch (err) {
+        console.warn('설정 로컬 저장 실패:', err);
+      }
+    }
+
+    async function pushSharedStore(options = {}) {
+      const includeSchedules = options.includeSchedules !== false;
+      const payload = { settings: appSettings };
+      if (includeSchedules) {
+        payload.schedules = getLocalSchedulesOnly();
+      }
+      try {
+        const res = await fetch(storeApiUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return true;
+      } catch (err) {
+        console.warn('공용 저장 실패(로컬만 유지):', err);
+        return false;
+      }
+    }
+
+    async function saveSettings() {
+      saveSettingsLocal();
+      // 방송담당자만 저장할 때는 일정 배열을 건드리지 않아 강사 메타가 사라지지 않게 한다
+      await pushSharedStore({ includeSchedules: false });
+    }
+
+    async function pullSharedStore() {
+      try {
+        const res = await fetch(storeApiUrl(), { cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data || typeof data !== 'object') return false;
+        if (data.settings) loadSettingsFromObject(data.settings);
+        if (Array.isArray(data.schedules)) {
+          schedules = data.schedules.filter((ev) => ev && ev.id && !ev.remote && !String(ev.id).startsWith('remote-'));
+        }
+        saveSettingsLocal();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules));
+        } catch (err) {
+          console.warn(err);
+        }
+        return true;
+      } catch (err) {
+        console.warn('공용 저장소 연결 실패, 로컬 데이터 사용:', err);
+        return false;
+      }
+    }
+
+    function getDefaultBroadcastStaffName() {
+      const name = appSettings.staffList.length ? String(appSettings.staffList[0].name || '').trim() : '';
+      return name;
+    }
+
+    function findStaffByName(name) {
+      const key = String(name || '').trim();
+      return appSettings.staffList.find((s) => s.name === key) || null;
+    }
+
+    function colorForLane(lane) {
+      return BAR_COLORS[lane % BAR_COLORS.length];
+    }
+
+    function isKsmSeminar(ev) {
+      return !!(ev && ev.source === 'seminar');
+    }
+
+    function formatSpeakerShort(speaker) {
+      let text = String(speaker || '').replace(/\s+/g, ' ').trim();
+      if (!text) return '';
+      let suffix = '';
+      if (/목사/.test(text)) {
+        suffix = 'P';
+        text = text.replace(/\s*목사\s*/g, '');
+      } else if (/전도사/.test(text)) {
+        suffix = 'E';
+        text = text.replace(/\s*전도사\s*/g, '');
+      }
+      return text.replace(/\s+/g, '') + suffix;
+    }
+
+    function getEventBaseTitle(ev) {
+      let base = String((ev && (ev.baseTitle || ev.title)) || '').replace(/\s+/g, ' ').trim();
+      // 표시용으로 붙은 방송/강사 접미어가 title에 섞여 있어도 기본 제목만 남긴다
+      base = base.replace(/\s*\|\s*방송\s*_.*$/g, '');
+      base = base.replace(/_([가-힣A-Za-z0-9]+[PE])$/g, '');
+      base = base.replace(/_강연회$/g, '').replace(/\s*강연회$/g, '');
+      base = base.replace(/^김해\s*/g, '').trim();
+      return base || String((ev && ev.title) || '').trim();
+    }
+
+    function resolveSpeakerShort(ev) {
+      if (ev && ev.speaker) return formatSpeakerShort(ev.speaker);
+      const cached = remoteMetaCache[remoteMetaKey(ev)];
+      if (cached && cached.speaker) return formatSpeakerShort(cached.speaker);
+      // 이전 표시용 제목에 강사가 남아 있는 경우 복구 (예: 청년집회_명제부P)
+      const raw = String((ev && (ev.baseTitle || ev.title)) || '');
+      const m = raw.match(/_([가-힣A-Za-z0-9]+[PE])(?:\s|\||$)/);
+      return m ? m[1] : '';
+    }
+
+    function getEventDisplayTitle(ev) {
+      const base = getEventBaseTitle(ev);
+      const speaker = resolveSpeakerShort(ev);
+      const broadcast = getDefaultBroadcastStaffName();
+      const isSeminarLike = !!(ev && (ev.source === 'seminar' || ev.speaker || (ev.title || '').includes('강연회')));
+
+      // 강연회: 제목_강사P |방송 _담당자
+      if (isSeminarLike) {
+        if (speaker && broadcast) return `${base}_${speaker} |방송 _${broadcast}`;
+        if (speaker) return `${base}_${speaker}`;
+        if (broadcast) return `${base} |방송 _${broadcast}`;
+        return base;
+      }
+
+      // 직접 등록한 일반 일정도 방송 담당자 표시
+      if (broadcast) return `${base} |방송 _${broadcast}`;
+      return base;
+    }
+
+    function fillSettingsForm() {
+      renderStaffList();
+      refreshManagerOptions();
+    }
+
+    function renderStaffList() {
+      const box = document.getElementById('staffListContainer');
+      if (!box) return;
+      box.innerHTML = '';
+      if (!appSettings.staffList.length) {
+        box.innerHTML = '<div class="px-3 py-3 text-xs text-gray-500">등록된 방송실 담당자가 없습니다.</div>';
+        return;
+      }
+      appSettings.staffList.forEach((staff, idx) => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer hover:bg-blue-50/60';
+        row.setAttribute('data-staff-edit', String(idx));
+        row.innerHTML = `
+          <div class="min-w-0">
+            <div class="font-semibold text-gray-800 text-sm">${escapeHtml(staff.name)}${idx === 0 ? ' <span class="text-[11px] text-[#3B6EA5] font-medium">(기본·방송표시)</span>' : ''}</div>
+            <div class="text-xs text-gray-500">${escapeHtml(formatPhoneDisplay(staff.phone) || '전화번호 없음')}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${idx > 0 ? `<button type="button" data-staff-up="${idx}" class="text-xs px-2 py-1 text-gray-600 hover:bg-gray-100 rounded">위로</button>` : ''}
+            <button type="button" data-staff-del="${idx}" class="text-xs px-2 py-1 text-red-600 hover:bg-red-50 rounded">삭제</button>
+          </div>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function refreshManagerOptions(selectedName = '') {
+      if (!managerInput) return;
+      const current = selectedName || managerInput.value || '';
+      managerInput.innerHTML = '<option value="">담당자 선택</option>';
+      appSettings.staffList.forEach((staff) => {
+        const opt = document.createElement('option');
+        opt.value = staff.name;
+        opt.textContent = staff.name;
+        managerInput.appendChild(opt);
+      });
+      if (current && ![...managerInput.options].some((o) => o.value === current)) {
+        const custom = document.createElement('option');
+        custom.value = current;
+        custom.textContent = current;
+        managerInput.appendChild(custom);
+      }
+      managerInput.value = current;
+    }
+
+    function applyManagerPhoneFromSettings() {
+      const name = managerInput.value.trim();
+      if (!name) {
+        phoneInput.value = '';
+        return;
+      }
+      const staff = findStaffByName(name);
+      phoneInput.value = staff && staff.phone ? String(staff.phone).replace(/\D/g, '') : '';
+    }
+
+
+
+    /**
+     * YYYY-MM-DD 형식 날짜 문자열 포맷터
+     */
+    function formatDateStr(year, monthZeroIndexed, day) {
+      const m = String(monthZeroIndexed + 1).padStart(2, '0');
+      const d = String(day).padStart(2, '0');
+      return `${year}-${m}-${d}`;
+    }
+
+    /**
+     * 한국어 요일명 반환
+     */
+    function getKoreanDayName(dateObj) {
+      const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+      return days[dateObj.getDay()];
+    }
+
+    /**
+     * 전화번호 하이픈 포맷팅
+     */
+    function formatPhoneDisplay(phoneDigits) {
+      if (!phoneDigits) return '';
+      const clean = phoneDigits.replace(/\D/g, '');
+      if (clean.length === 11) {
+        return clean.replace(/(\d{3})(\d{4})(\d{4})/, '$1-$2-$3');
+      }
+      if (clean.length === 10) {
+        return clean.replace(/(\d{3})(\d{3})(\d{4})/, '$1-$2-$3');
+      }
+      return clean;
+    }
+
+    /**
+     * 로컬 스토리지에서 일정 불러오기
+     */
+    function loadSchedules() {
+      schedules = [];
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed)) return;
+        schedules = parsed.filter((ev) => {
+          if (!ev || !ev.id) return false;
+          const id = String(ev.id);
+          // 원격 동기화 일정은 매번 서버에서 다시 가져온다
+          if (id === 'ghc-today-01' || id.startsWith('ghc-') || id.startsWith('remote-') || ev.remote) {
+            return false;
+          }
+          return true;
+        });
+      } catch (e) {
+        console.warn('저장된 일정 로드 실패:', e);
+      }
+    }
+
+    /**
+     * 로컬 + 공용 저장소에 일정 저장
+     */
+    function saveSchedulesToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(getLocalSchedulesOnly().concat(
+          schedules.filter((ev) => ev && (ev.remote || String(ev.id || '').startsWith('remote-')))
+        )));
+      } catch (e) {
+        console.warn('일정 저장 실패:', e);
+      }
+      pushSharedStore();
+    }
+
+    /**
+     * 하단 토스트 알림 표시 (alert 대체)
+     */
+    let toastTimer = null;
+    function showToast(message, isError = false) {
+      const toastEl = document.getElementById('toastMessage');
+      if (!toastEl) return;
+      toastEl.textContent = message;
+      toastEl.className = `no-print fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-2 px-4 py-2.5 rounded-lg shadow-lg text-white text-xs sm:text-sm font-medium transition-all ${
+        isError ? 'bg-red-600' : 'bg-gray-800'
+      }`;
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+        toastEl.classList.remove('flex');
+      }, 3200);
+    }
+
+    // 오늘 날짜 기준 문자열 계산
+    const SYSTEM_TODAY = new Date();
+    const TODAY_STR = formatDateStr(
+      SYSTEM_TODAY.getFullYear(),
+      SYSTEM_TODAY.getMonth(),
+      SYSTEM_TODAY.getDate()
+    );
+
+    // 초기 기본 일정 (실시간 동기화 전 또는 오프라인 상태 표시용)
+    const INITIAL_DEFAULT_SCHEDULES = [
+      {
+        id: 'ghc-today-01',
+        title: '김해교회 성경강연회 및 구역모임',
+        startDate: TODAY_STR,
+        startTime: '19:30',
+        endDate: TODAY_STR,
+        endTime: '21:30',
+        manager: '전도부',
+        phone: '',
+        location: '김해교회 본당',
+        memo: '김해교회 성경강연회 일정'
+      }
+    ];
+
+    // 상태 관리 (오늘이 속한 달부터 표시)
+    let currentYear = SYSTEM_TODAY.getFullYear();
+    let currentMonth = SYSTEM_TODAY.getMonth();
+    let schedules = [];
+    let currentView = 'calendar'; // 'calendar' | 'list'
+
+    // DOM 요소 참조
+    const calendarGrid = document.getElementById('calendarGrid');
+    const currentMonthLabel = document.getElementById('currentMonthLabel');
+    const printHeaderTitle = document.getElementById('printHeaderTitle');
+    const listMonthHeader = document.getElementById('listMonthHeader');
+    const calendarViewContainer = document.getElementById('calendarViewContainer');
+    const listViewContainer = document.getElementById('listViewContainer');
+    const eventListBody = document.getElementById('eventListBody');
+
+    // 오늘 일정 상세 DOM 요소
+    const todayBannerTitle = document.getElementById('todayBannerTitle');
+    const todaySchedulesList = document.getElementById('todaySchedulesList');
+
+    // 모달 DOM 요소
+    const modalBackdrop = document.getElementById('scheduleModalBackdrop');
+    const modalHeaderTitle = document.getElementById('modalHeaderTitle');
+    const eventIdInput = document.getElementById('eventId');
+    const titleInput = document.getElementById('inputTitle');
+    const startDateInput = document.getElementById('inputStartDate');
+    const startTimeInput = document.getElementById('inputStartTime');
+    const endDateInput = document.getElementById('inputEndDate');
+    const endTimeInput = document.getElementById('inputEndTime');
+    const managerInput = document.getElementById('inputManager');
+    const phoneInput = document.getElementById('inputPhone');
+    const locationInput = document.getElementById('inputLocation');
+    const memoInput = document.getElementById('inputMemo');
+    const btnDeleteEvent = document.getElementById('btnDeleteEvent');
+
+    // 김해교회 동기화 모달 DOM 요소
+    const syncModalBackdrop = document.getElementById('syncModalBackdrop');
+    const syncStatusBox = document.getElementById('syncStatusBox');
+    const syncStatusDot = document.getElementById('syncStatusDot');
+    const syncStatusTitle = document.getElementById('syncStatusTitle');
+    const syncStatusDesc = document.getElementById('syncStatusDesc');
+    const syncSpinIcon = document.getElementById('syncSpinIcon');
+
+    /**
+     * 정렬된 전체 일정 목록 반환
+     */
+    function getFilteredSchedules() {
+      return [...schedules].sort(
+        (a, b) => a.startDate.localeCompare(b.startDate) || (a.startTime || '').localeCompare(b.startTime || '')
+      );
+    }
+
+    /**
+     * 상단 배너 영역: 오늘 일정 상세 표시 렌더링
+     */
+    function renderTodayDetails() {
+      const y = SYSTEM_TODAY.getFullYear();
+      const m = SYSTEM_TODAY.getMonth() + 1;
+      const d = SYSTEM_TODAY.getDate();
+      const dayName = getKoreanDayName(SYSTEM_TODAY);
+
+      todayBannerTitle.textContent = `오늘 일정 (${y}년 ${m}월 ${d}일 ${dayName})`;
+
+      const todayEvents = schedules
+        .filter(ev => ev.startDate <= TODAY_STR && ev.endDate >= TODAY_STR)
+        .sort((a, b) => (a.startTime || '').localeCompare(b.startTime || ''));
+
+      todaySchedulesList.innerHTML = '';
+
+      if (todayEvents.length === 0) {
+        todaySchedulesList.innerHTML = `
+          <div class="text-gray-600 py-1">
+            오늘 등록된 일정이 없습니다. 상단 <strong>일정등록</strong> 또는 달력 날짜를 클릭해 등록할 수 있습니다.
+          </div>
+        `;
+        return;
+      }
+
+      todayEvents.forEach(ev => {
+        const card = document.createElement('div');
+        card.className = 'bg-white/90 hover:bg-white border border-[#CFE0F5] rounded-md px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer transition';
+        card.addEventListener('click', () => openEditModal(ev.id));
+
+        const periodText = ev.startDate === ev.endDate
+          ? `${ev.startDate} (${ev.startTime || ''} ~ ${ev.endTime || ''})`
+          : `${ev.startDate} ${ev.startTime || ''} ~ ${ev.endDate} ${ev.endTime || ''}`;
+
+        const metaParts = [];
+        metaParts.push(`<span><strong>시간:</strong> ${periodText}</span>`);
+        if (ev.location) metaParts.push(`<span><strong>장소:</strong> ${escapeHtml(ev.location)}</span>`);
+        if (ev.manager) {
+          const phoneTxt = ev.phone ? ` (${formatPhoneDisplay(ev.phone)})` : '';
+          metaParts.push(`<span><strong>담당자:</strong> ${escapeHtml(ev.manager)}${phoneTxt}</span>`);
+        }
+
+        card.innerHTML = `
+          <div class="space-y-1">
+            <div class="font-bold text-[#1A3B63] text-sm sm:text-base">
+              ${escapeHtml(getEventDisplayTitle(ev))}
+            </div>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 text-gray-700 text-xs sm:text-sm">
+              ${metaParts.join('')}
+            </div>
+            ${ev.memo ? `<div class="text-xs text-gray-600 pt-0.5">${escapeHtml(ev.memo)}</div>` : ''}
+          </div>
+          <div class="self-end sm:self-center shrink-0">
+            <span class="text-xs font-medium text-[#3B6EA5] px-2.5 py-1 rounded bg-[#EDF4FC] border border-[#CFE0F5]">
+              상세보기
+            </span>
+          </div>
+        `;
+        todaySchedulesList.appendChild(card);
+      });
+    }
+
+    function isSeminarEvent(ev) {
+      return ev.source === 'seminar' || (ev.title || '').includes('강연회');
+    }
+
+    function buildMonthCells(year, month) {
+      const firstDayOfMonth = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const prevMonthDays = new Date(year, month, 0).getDate();
+      const totalCells = Math.ceil((firstDayOfMonth + daysInMonth) / 7) * 7;
+      const cells = [];
+
+      for (let i = 0; i < totalCells; i++) {
+        let cellYear = year;
+        let cellMonth = month;
+        let cellDay = 0;
+        let isCurrentMonth = true;
+
+        if (i < firstDayOfMonth) {
+          isCurrentMonth = false;
+          cellMonth = month - 1;
+          if (cellMonth < 0) {
+            cellMonth = 11;
+            cellYear -= 1;
+          }
+          cellDay = prevMonthDays - (firstDayOfMonth - 1 - i);
+        } else if (i >= firstDayOfMonth + daysInMonth) {
+          isCurrentMonth = false;
+          cellMonth = month + 1;
+          if (cellMonth > 11) {
+            cellMonth = 0;
+            cellYear += 1;
+          }
+          cellDay = i - (firstDayOfMonth + daysInMonth) + 1;
+        } else {
+          cellDay = i - firstDayOfMonth + 1;
+        }
+
+        cells.push({
+          dateStr: formatDateStr(cellYear, cellMonth, cellDay),
+          day: cellDay,
+          isCurrentMonth,
+          dow: i % 7
+        });
+      }
+      return cells;
+    }
+
+    function buildWeekEventSegments(weekCells, events) {
+      const weekDates = weekCells.map((c) => c.dateStr);
+      const weekStart = weekDates[0];
+      const weekEnd = weekDates[6];
+      const segments = [];
+
+      events.forEach((ev) => {
+        if (ev.endDate < weekStart || ev.startDate > weekEnd) return;
+        let startCol = -1;
+        let endCol = -1;
+        for (let c = 0; c < 7; c++) {
+          if (ev.startDate <= weekDates[c] && ev.endDate >= weekDates[c]) {
+            if (startCol < 0) startCol = c;
+            endCol = c;
+          }
+        }
+        if (startCol < 0) return;
+        segments.push({
+          ev,
+          startCol,
+          endCol,
+          span: endCol - startCol + 1
+        });
+      });
+
+      // KSM 강연회를 먼저 배치해 첫 줄(lane 0)에 오도록 한다.
+      segments.sort((a, b) => {
+        const aSem = isKsmSeminar(a.ev) ? 0 : 1;
+        const bSem = isKsmSeminar(b.ev) ? 0 : 1;
+        return aSem - bSem || a.startCol - b.startCol || b.span - a.span || a.ev.title.localeCompare(b.ev.title);
+      });
+
+      const placed = [];
+      segments.forEach((seg) => {
+        let lane = 0;
+        while (
+          placed.some(
+            (p) => p.lane === lane && !(seg.endCol < p.startCol || seg.startCol > p.endCol)
+          )
+        ) {
+          lane += 1;
+        }
+        placed.push({ ...seg, lane });
+      });
+      return placed;
+    }
+
+    /**
+     * 월간 달력 렌더링 (다일 일정은 주 단위 연속 바)
+     */
+    function renderCalendar() {
+      const titleStr = `${currentYear}년 ${currentMonth + 1}월`;
+      currentMonthLabel.textContent = titleStr;
+      printHeaderTitle.textContent = titleStr;
+      listMonthHeader.textContent = `${titleStr} 일정 목록`;
+
+      calendarGrid.innerHTML = '';
+      const cells = buildMonthCells(currentYear, currentMonth);
+      const filteredList = getFilteredSchedules();
+      const BAR_GAP = 2;
+      const BAR_TOP = 28;
+      const LINE_H = 15;
+
+      function estimateBarHeight(title, span) {
+        const charsPerLine = Math.max(6, Math.floor(span * 9));
+        const lines = Math.min(3, Math.max(1, Math.ceil(Array.from(title || '').length / charsPerLine)));
+        return lines * LINE_H + 6;
+      }
+
+      for (let week = 0; week < cells.length / 7; week++) {
+        const weekCells = cells.slice(week * 7, week * 7 + 7);
+        const segments = buildWeekEventSegments(weekCells, filteredList).map((seg) => {
+          const title = getEventDisplayTitle(seg.ev);
+          return { ...seg, title, barH: estimateBarHeight(title, seg.span) };
+        });
+
+        // 줄(lane)별 누적 높이로 배치해 긴 제목(방송 담당자 포함)이 잘리지 않게 한다
+        const laneHeights = [];
+        segments.forEach((seg) => {
+          laneHeights[seg.lane] = Math.max(laneHeights[seg.lane] || 0, seg.barH);
+        });
+        const laneTops = [];
+        let cursor = 0;
+        for (let lane = 0; lane < laneHeights.length; lane++) {
+          laneTops[lane] = cursor;
+          cursor += (laneHeights[lane] || LINE_H + 6) + BAR_GAP;
+        }
+        const weekMinHeight = Math.max(104, BAR_TOP + cursor + 8);
+
+        const weekEl = document.createElement('div');
+        weekEl.className = 'calendar-week';
+        weekEl.style.minHeight = `${weekMinHeight}px`;
+
+        weekCells.forEach((cellInfo) => {
+          const dayEl = document.createElement('div');
+          const classes = ['calendar-day'];
+          if (!cellInfo.isCurrentMonth) classes.push('is-other');
+          if (cellInfo.dateStr === TODAY_STR) classes.push('is-today');
+          dayEl.className = classes.join(' ');
+
+          let numColor = 'text-gray-800';
+          if (!cellInfo.isCurrentMonth) {
+            numColor = cellInfo.dow === 0 ? 'text-red-300' : cellInfo.dow === 6 ? 'text-blue-300' : 'text-gray-400';
+          } else if (cellInfo.dow === 0) {
+            numColor = 'text-red-600';
+          } else if (cellInfo.dow === 6) {
+            numColor = 'text-blue-600';
+          }
+
+          const num = document.createElement('span');
+          num.className = `calendar-day-num ${numColor}`;
+          num.textContent = `${cellInfo.day}일`;
+          dayEl.appendChild(num);
+
+          dayEl.addEventListener('click', (e) => {
+            if (e.target.closest('[data-event-id]')) return;
+            openNewModal(cellInfo.dateStr);
+          });
+
+          weekEl.appendChild(dayEl);
+        });
+
+        const barsLayer = document.createElement('div');
+        barsLayer.className = 'week-bars';
+
+        segments.forEach((seg) => {
+          const bar = document.createElement('div');
+          const displayTitle = seg.title;
+          bar.className = 'event-bar';
+          bar.setAttribute('data-event-id', seg.ev.id);
+          bar.title = `${displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
+          bar.textContent = displayTitle;
+          bar.style.background = colorForLane(seg.lane);
+          const inset = 2;
+          bar.style.left = `calc(${(seg.startCol / 7) * 100}% + ${inset}px)`;
+          bar.style.width = `calc(${(seg.span / 7) * 100}% - ${inset * 2}px)`;
+          bar.style.top = `${laneTops[seg.lane] || 0}px`;
+          bar.style.minHeight = `${seg.barH}px`;
+          bar.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openEditModal(seg.ev.id);
+          });
+          barsLayer.appendChild(bar);
+        });
+
+        weekEl.appendChild(barsLayer);
+        calendarGrid.appendChild(weekEl);
+      }
+    }
+
+    /**
+     * 목록 보기 렌더링
+     */
+    function renderListView() {
+      const filtered = getFilteredSchedules();
+      const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+      const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+      const monthStart = `${monthPrefix}-01`;
+      const monthEnd = `${monthPrefix}-${String(daysInMonth).padStart(2, '0')}`;
+
+      const monthEvents = filtered.filter(ev => ev.startDate <= monthEnd && ev.endDate >= monthStart);
+      eventListBody.innerHTML = '';
+
+      if (monthEvents.length === 0) {
+        eventListBody.innerHTML = `
+          <div class="py-12 text-center text-gray-500 text-sm">
+            ${currentYear}년 ${currentMonth + 1}월에 등록된 일정이 없습니다. 상단 <strong>일정등록</strong> 버튼이나 달력 날짜를 클릭해 등록하세요.
+          </div>
+        `;
+        return;
+      }
+
+      monthEvents.forEach(ev => {
+        const row = document.createElement('div');
+        row.className = 'p-4 hover:bg-blue-50/40 transition cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+        row.addEventListener('click', () => openEditModal(ev.id));
+
+        const periodText = ev.startDate === ev.endDate
+          ? `${ev.startDate} (${ev.startTime || ''} ~ ${ev.endTime || ''})`
+          : `${ev.startDate} ${ev.startTime || ''} ~ ${ev.endDate} ${ev.endTime || ''}`;
+
+        row.innerHTML = `
+          <div class="space-y-1">
+            <h4 class="text-base font-bold text-gray-800">${escapeHtml(getEventDisplayTitle(ev))}</h4>
+            <div class="text-xs sm:text-sm text-gray-600 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span><strong>일시:</strong> ${periodText}</span>
+              ${ev.location ? `<span><strong>장소:</strong> ${escapeHtml(ev.location)}</span>` : ''}
+              ${ev.manager ? `<span><strong>담당자:</strong> ${escapeHtml(ev.manager)} ${ev.phone ? `(${formatPhoneDisplay(ev.phone)})` : ''}</span>` : ''}
+            </div>
+            ${ev.memo ? `<p class="text-xs text-gray-500 pt-0.5">${escapeHtml(ev.memo)}</p>` : ''}
+          </div>
+          <div class="flex items-center self-end sm:self-center">
+            <span class="text-xs font-medium text-[#3B6EA5] px-2.5 py-1 rounded border border-blue-200 bg-white">상세/수정</span>
+          </div>
+        `;
+        eventListBody.appendChild(row);
+      });
+    }
+
+    function renderAll() {
+      renderTodayDetails();
+      renderCalendar();
+      renderListView();
+    }
+
+    /**
+     * HTML 이스케이프
+     */
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * 네이티브 Date / Time Picker 호출 헬퍼
+     */
+    window.openPicker = function(inputId) {
+      const el = document.getElementById(inputId);
+      if (!el) return;
+      el.focus();
+      if (typeof el.showPicker === 'function') {
+        try {
+          el.showPicker();
+        } catch (err) {
+          // fallback
+        }
+      }
+    };
+
+    /**
+     * 신규 '일정등록' 팝업 모달 열기 (첨부 이미지 기본값 세팅)
+     */
+    function openNewModal(dateStr) {
+      const targetDate = dateStr || TODAY_STR;
+
+      modalHeaderTitle.textContent = '일정등록';
+      eventIdInput.value = '';
+      titleInput.value = '';
+      startDateInput.value = targetDate;
+      startTimeInput.value = '19:30';
+      endDateInput.value = targetDate;
+      endTimeInput.value = '22:00';
+      refreshManagerOptions('');
+      managerInput.value = '';
+      phoneInput.value = '';
+      locationInput.value = '';
+      memoInput.value = '';
+
+      btnDeleteEvent.classList.add('hidden');
+      showModal();
+      setTimeout(() => titleInput.focus(), 50);
+    }
+
+    /**
+     * 기존 일정 수정 팝업 모달 열기
+     */
+    function openEditModal(id) {
+      const ev = schedules.find(item => item.id === id);
+      if (!ev) return;
+
+      modalHeaderTitle.textContent = '일정수정';
+      eventIdInput.value = ev.id;
+      titleInput.value = ev.title || '';
+      startDateInput.value = ev.startDate || '';
+      startTimeInput.value = ev.startTime || '19:30';
+      endDateInput.value = ev.endDate || '';
+      endTimeInput.value = ev.endTime || '22:00';
+      refreshManagerOptions(ev.manager || '');
+      managerInput.value = ev.manager || '';
+      phoneInput.value = ev.phone || '';
+      locationInput.value = ev.location || '';
+      memoInput.value = ev.memo || '';
+      if (!phoneInput.value) applyManagerPhoneFromSettings();
+
+      btnDeleteEvent.classList.remove('hidden');
+      showModal();
+    }
+
+    function showModal() {
+      modalBackdrop.classList.remove('hidden');
+      modalBackdrop.classList.add('flex');
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.add('hidden');
+      modalBackdrop.classList.remove('flex');
+    }
+
+    /**
+     * 일정 저장 처리
+     */
+    function handleSaveEvent() {
+      const rawTitle = titleInput.value.trim();
+      const startDate = startDateInput.value;
+      const startTime = startTimeInput.value || '19:30';
+      const endDate = endDateInput.value || startDate;
+      const endTime = endTimeInput.value || '22:00';
+      const manager = managerInput.value.trim();
+      const phone = phoneInput.value.replace(/\D/g, '');
+      const location = locationInput.value.trim();
+      const memo = memoInput.value.trim();
+
+      if (!rawTitle) {
+        showToast('제목을 입력해 주세요.', true);
+        titleInput.focus();
+        return;
+      }
+
+      if (!startDate || !endDate) {
+        showToast('시작일과 종료일을 선택해 주세요.', true);
+        return;
+      }
+
+      if (endDate < startDate) {
+        showToast('종료일은 시작일보다 빠를 수 없습니다.', true);
+        endDateInput.focus();
+        return;
+      }
+
+      const existingId = eventIdInput.value;
+      const eventObj = {
+        id: existingId || `evt-${Date.now()}`,
+        title: rawTitle,
+        startDate,
+        startTime,
+        endDate,
+        endTime,
+        manager,
+        phone,
+        location,
+        memo,
+        remote: false
+      };
+
+      if (existingId) {
+        const idx = schedules.findIndex(item => item.id === existingId);
+        if (idx > -1) {
+          schedules[idx] = eventObj;
+        }
+        showToast('일정이 수정되었습니다.');
+      } else {
+        schedules.push(eventObj);
+        showToast('일정이 등록되었습니다.');
+      }
+
+      saveSchedulesToStorage();
+      renderAll();
+      closeModal();
+    }
+
+    /**
+     * 일정 삭제 처리
+     */
+    function handleDeleteEvent() {
+      const existingId = eventIdInput.value;
+      if (!existingId) return;
+
+      schedules = schedules.filter(item => item.id !== existingId);
+      saveSchedulesToStorage();
+      renderAll();
+      closeModal();
+      showToast('일정이 삭제되었습니다.');
+    }
+
+    /**
+     * A4 1장 맞춤 인쇄 실행
+     */
+    function handlePrintA4() {
+      closePrintDropdown();
+      if (currentView !== 'calendar') {
+        switchToCalendarView();
+      }
+      try {
+        window.print();
+      } catch (err) {
+        console.error(err);
+        showToast('인쇄 창을 열지 못했습니다. 이 페이지를 브라우저에서 연 뒤 다시 눌러 주세요.', true);
+      }
+    }
+
+    /**
+     * 캔버스 텍스트 2줄 자동 줄바꿈 및 말줄임 헬퍼
+     * - 글자가 반으로 잘리지 않도록 라인 높이와 클리핑 영역을 정밀 계산
+     */
+    function drawWrappedTextLines(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+      if (!text) return 0;
+      const chars = Array.from(text);
+      const lines = [];
+      let currentLine = '';
+
+      for (let i = 0; i < chars.length; i++) {
+        const testLine = currentLine + chars[i];
+        const metrics = ctx.measureText(testLine);
+        if (metrics.width > maxWidth && currentLine.length > 0) {
+          lines.push(currentLine);
+          currentLine = chars[i];
+          if (lines.length === maxLines) {
+            // 마지막 줄 초과 시 말줄임표 처리
+            let last = lines[maxLines - 1];
+            while (last.length > 1 && ctx.measureText(last + '…').width > maxWidth) {
+              last = last.slice(0, -1);
+            }
+            lines[maxLines - 1] = last + '…';
+            currentLine = '';
+            break;
+          }
+        } else {
+          currentLine = testLine;
+        }
+      }
+
+      if (currentLine && lines.length < maxLines) {
+        lines.push(currentLine);
+      }
+
+      lines.forEach((lineStr, idx) => {
+        ctx.fillText(lineStr, x, y + idx * lineHeight);
+      });
+
+      return lines.length;
+    }
+
+    /**
+     * 둥근 사각형 경로 헬퍼
+     */
+    function roundRectPath(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.arcTo(x + w, y, x + w, y + h, radius);
+      ctx.arcTo(x + w, y + h, x, y + h, radius);
+      ctx.arcTo(x, y + h, x, y, radius);
+      ctx.arcTo(x, y, x + w, y, radius);
+      ctx.closePath();
+    }
+
+    /**
+     * A3 가로 300DPI (420mm x 297mm → 4961 x 3508 px), 상하좌우 여백 1.2cm.
+     * 다일 일정은 주 단위 연속 바로 그린다. 출력에서는 오늘 날짜 강조 없음.
+     */
+    function setJpegDpi(bytes, dpi) {
+      if (!bytes || bytes.length < 20 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
+      if (bytes[2] !== 0xff || bytes[3] !== 0xe0) return bytes;
+      const marker = String.fromCharCode(bytes[6], bytes[7], bytes[8], bytes[9]);
+      if (marker !== 'JFIF') return bytes;
+      bytes[13] = 1;
+      bytes[14] = (dpi >> 8) & 0xff;
+      bytes[15] = dpi & 0xff;
+      bytes[16] = (dpi >> 8) & 0xff;
+      bytes[17] = dpi & 0xff;
+      return bytes;
+    }
+
+    async function handleExportJpg() {
+      closePrintDropdown();
+      showToast('A3 가로(300DPI) JPG를 만들고 있습니다...');
+
+      try {
+        if (document.fonts && document.fonts.ready) {
+          await Promise.race([
+            document.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 2500))
+          ]);
+        }
+
+        const DPI = 300;
+        const px = (mm) => Math.round((mm / 25.4) * DPI);
+        const CANVAS_W = px(420);
+        const CANVAS_H = px(297);
+        const marginX = px(12);
+        const marginY = px(12);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = CANVAS_W;
+        canvas.height = CANVAS_H;
+        const ctx = canvas.getContext('2d', { alpha: false });
+        if (!ctx) throw new Error('canvas');
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+        const titleBand = px(10);
+        ctx.fillStyle = '#111827';
+        ctx.font = `700 ${px(7)}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${currentYear}년 ${currentMonth + 1}월`, CANVAS_W / 2, marginY + titleBand / 2);
+
+        const tableTop = marginY + titleBand + px(1.5);
+        const tableHeight = CANVAS_H - marginY - tableTop;
+        const gridWidth = CANVAS_W - marginX * 2;
+        const headerHeight = px(8);
+        const colWidth = gridWidth / 7;
+        const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(marginX, tableTop, gridWidth, headerHeight);
+        ctx.font = `700 ${px(4)}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+        ctx.textBaseline = 'middle';
+        for (let c = 0; c < 7; c++) {
+          ctx.fillStyle = c === 0 ? '#DC2626' : c === 6 ? '#2563EB' : '#334155';
+          ctx.fillText(weekdays[c], marginX + c * colWidth + colWidth / 2, tableTop + headerHeight / 2);
+        }
+        // 요일 헤더도 날짜와 같은 세로 구분선
+        ctx.strokeStyle = '#D1D5DB';
+        ctx.lineWidth = 1.5;
+        for (let c = 1; c < 7; c++) {
+          const x = marginX + c * colWidth;
+          ctx.beginPath();
+          ctx.moveTo(x, tableTop);
+          ctx.lineTo(x, tableTop + headerHeight);
+          ctx.stroke();
+        }
+
+        const cells = buildMonthCells(currentYear, currentMonth);
+        const rowCount = cells.length / 7;
+        const bodyTop = tableTop + headerHeight;
+        const rowHeight = (tableHeight - headerHeight) / rowCount;
+        const filteredList = getFilteredSchedules();
+        const dayFont = px(3.6);
+        const barGap = px(0.6);
+        const dateBand = px(6);
+        const eventFontSize = Math.max(px(3.2), Math.min(px(3.8), rowHeight * 0.08));
+        const eventLineHeight = Math.round(eventFontSize * 1.22);
+
+        for (let week = 0; week < rowCount; week++) {
+          const weekCells = cells.slice(week * 7, week * 7 + 7);
+          const rowY = bodyTop + week * rowHeight;
+
+          for (let c = 0; c < 7; c++) {
+            const cell = weekCells[c];
+            const cellX = marginX + c * colWidth;
+            ctx.fillStyle = cell.isCurrentMonth ? '#FFFFFF' : '#F3F4F6';
+            ctx.fillRect(cellX, rowY, colWidth, rowHeight);
+
+            ctx.font = `600 ${dayFont}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            if (!cell.isCurrentMonth) {
+              ctx.fillStyle = c === 0 ? '#FCA5A5' : c === 6 ? '#93C5FD' : '#9CA3AF';
+            } else {
+              ctx.fillStyle = c === 0 ? '#DC2626' : c === 6 ? '#2563EB' : '#1F2937';
+            }
+            ctx.fillText(`${cell.day}일`, cellX + colWidth - px(1.8), rowY + px(1.4));
+          }
+
+          const segments = buildWeekEventSegments(weekCells, filteredList);
+          const laneHeights = [];
+          const prepared = segments.map((seg) => {
+            const label = getEventDisplayTitle(seg.ev);
+            ctx.font = `600 ${eventFontSize}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+            const maxW = seg.span * colWidth - px(4);
+            const chars = Array.from(label);
+            let lines = 1;
+            let cur = '';
+            chars.forEach((ch) => {
+              const test = cur + ch;
+              if (ctx.measureText(test).width > maxW && cur) {
+                lines += 1;
+                cur = ch;
+              } else {
+                cur = test;
+              }
+            });
+            lines = Math.min(3, Math.max(1, lines));
+            const h = lines * eventLineHeight + px(1.6);
+            laneHeights[seg.lane] = Math.max(laneHeights[seg.lane] || 0, h);
+            return { ...seg, label, lines, h };
+          });
+          const laneTops = [];
+          let laneCursor = 0;
+          for (let lane = 0; lane < laneHeights.length; lane++) {
+            laneTops[lane] = laneCursor;
+            laneCursor += (laneHeights[lane] || eventLineHeight) + barGap;
+          }
+
+          prepared.forEach((seg) => {
+            const barX = marginX + seg.startCol * colWidth + px(1);
+            const barW = seg.span * colWidth - px(2);
+            const barY = rowY + dateBand + (laneTops[seg.lane] || 0);
+            if (barY + seg.h > rowY + rowHeight - px(0.5)) return;
+
+            ctx.fillStyle = colorForLane(seg.lane);
+            roundRectPath(ctx, barX, barY, barW, seg.h, Math.min(6, seg.h / 2));
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `600 ${eventFontSize}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            drawWrappedTextLines(
+              ctx,
+              seg.label,
+              barX + px(1.1),
+              barY + px(0.8),
+              barW - px(2.2),
+              eventLineHeight,
+              3
+            );
+          });
+        }
+
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(marginX + 1, tableTop + 1, gridWidth - 2, tableHeight - 2);
+
+        ctx.beginPath();
+        ctx.moveTo(marginX, bodyTop);
+        ctx.lineTo(marginX + gridWidth, bodyTop);
+        ctx.stroke();
+
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#D1D5DB';
+        for (let c = 1; c < 7; c++) {
+          const x = marginX + c * colWidth;
+          ctx.beginPath();
+          ctx.moveTo(x, tableTop);
+          ctx.lineTo(x, tableTop + tableHeight);
+          ctx.stroke();
+        }
+        for (let r = 1; r < rowCount; r++) {
+          const y = bodyTop + r * rowHeight;
+          ctx.beginPath();
+          ctx.moveTo(marginX, y);
+          ctx.lineTo(marginX + gridWidth, y);
+          ctx.stroke();
+        }
+
+        const blob = await new Promise((resolve, reject) => {
+          canvas.toBlob((result) => (result ? resolve(result) : reject(new Error('empty jpeg'))), 'image/jpeg', 0.92);
+        });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        setJpegDpi(bytes, DPI);
+        const href = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+        const link = document.createElement('a');
+        link.download = `교회일정표_${currentYear}년_${String(currentMonth + 1).padStart(2, '0')}월_A3가로.jpg`;
+        link.href = href;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(href), 5000);
+        showToast(`A3 가로 ${CANVAS_W}×${CANVAS_H}px JPG를 저장했습니다.`);
+      } catch (err) {
+        console.error('A3 JPG 생성 오류:', err);
+        showToast('JPG 이미지 생성 중 오류가 발생했습니다.', true);
+      }
+    }
+
+
+    // =========================================================================
+    // 김해교회(ghc.jbch.org) 실제 성경강연회 데이터 조회 및 로그인/연동 모달 로직
+    // =========================================================================
+
+    function openSyncModal() {
+      fillSettingsForm();
+      syncModalBackdrop.classList.remove('hidden');
+      syncModalBackdrop.classList.add('flex');
+    }
+
+    function closeSyncModal() {
+      syncModalBackdrop.classList.add('hidden');
+      syncModalBackdrop.classList.remove('flex');
+    }
+
+    function updateSyncStatus(type, title, desc) {
+      if (!syncStatusBox) return;
+      syncStatusBox.classList.remove('hidden');
+      syncStatusTitle.textContent = title;
+      syncStatusDesc.textContent = desc || '';
+
+      if (type === 'loading') {
+        syncStatusBox.className = 'p-3 rounded-md border space-y-1 bg-blue-50 border-blue-200 text-[#1E4675]';
+        syncStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-[#3B6EA5] animate-ping';
+        if (syncSpinIcon) syncSpinIcon.classList.add('animate-spin');
+      } else if (type === 'success') {
+        syncStatusBox.className = 'p-3 rounded-md border space-y-1 bg-emerald-50 border-emerald-200 text-emerald-900';
+        syncStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-emerald-500';
+        if (syncSpinIcon) syncSpinIcon.classList.remove('animate-spin');
+      } else if (type === 'login_required') {
+        syncStatusBox.className = 'p-3 rounded-md border space-y-1 bg-amber-50 border-amber-300 text-amber-950';
+        syncStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-amber-500';
+        if (syncSpinIcon) syncSpinIcon.classList.remove('animate-spin');
+      } else {
+        syncStatusBox.className = 'p-3 rounded-md border space-y-1 bg-red-50 border-red-200 text-red-900';
+        syncStatusDot.className = 'inline-block w-2.5 h-2.5 rounded-full bg-red-500';
+        if (syncSpinIcon) syncSpinIcon.classList.remove('animate-spin');
+      }
+    }
+
+    const loadedScheduleYears = new Set();
+
+    function splitDateTime(value) {
+      const raw = String(value || '').trim().replace(' ', 'T');
+      if (!raw) return { date: '', time: '' };
+      const [date, timePart] = raw.split('T');
+      return { date: date || '', time: (timePart || '').slice(0, 5) };
+    }
+
+    function parseSchedulePayload(text) {
+      const trimmed = String(text || '').trim();
+      const start = trimmed.indexOf('[');
+      const end = trimmed.lastIndexOf(']');
+      if (start < 0 || end <= start) return null;
+      try {
+        const data = JSON.parse(trimmed.slice(start, end + 1));
+        return Array.isArray(data) ? data : null;
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function scheduleProxyUrl(targetUrl) {
+      const encoded = encodeURIComponent(targetUrl);
+      if (isServedOverHttp()) {
+        return `${location.origin}/api/schedules?url=${encoded}`;
+      }
+      return LOCAL_SCHEDULE_PROXY + encoded;
+    }
+
+    async function fetchScheduleText(targetUrl) {
+      const attempts = [
+        () => fetch(targetUrl, { credentials: 'include', cache: 'no-store' }),
+        () => fetch(scheduleProxyUrl(targetUrl), { cache: 'no-store' })
+      ];
+      let lastError = null;
+      for (const run of attempts) {
+        try {
+          const res = await run();
+          if (!res.ok) {
+            lastError = new Error('HTTP ' + res.status);
+            continue;
+          }
+          const text = await res.text();
+          if (parseSchedulePayload(text) !== null) return text;
+          lastError = new Error('일정 JSON이 아닙니다.');
+        } catch (err) {
+          lastError = err;
+        }
+      }
+      throw lastError || new Error('일정을 불러오지 못했습니다.');
+    }
+
+    function mapFeedEvent(item, feedKey) {
+      if (!item || !item.title) return null;
+      const start = splitDateTime(item.start);
+      const end = splitDateTime(item.end || item.start);
+      if (!start.date) return null;
+      const endDate = end.date && end.date >= start.date ? end.date : start.date;
+      return {
+        id: `remote-${feedKey}-${item.id}`,
+        title: String(item.title).replace(/\s+/g, ' ').trim(),
+        startDate: start.date,
+        startTime: start.time || '',
+        endDate,
+        endTime: end.time || '',
+        manager: '',
+        phone: '',
+        location: '',
+        memo: '',
+        remote: true,
+        source: feedKey,
+        remoteId: String(item.id),
+        speaker: '',
+        baseTitle: String(item.title).replace(/\s+/g, ' ').trim().replace(/_강연회$/g, '').replace(/\s*강연회$/g, '')
+      };
+    }
+
+    function detailProxyUrl(id) {
+      if (isServedOverHttp()) {
+        return `${location.origin}/api/seminar-detail?id=${encodeURIComponent(id)}`;
+      }
+      return LOCAL_DETAIL_PROXY + encodeURIComponent(id);
+    }
+
+    function placesProxyUrl(year) {
+      if (isServedOverHttp()) {
+        return `${location.origin}/api/seminar-places?year=${encodeURIComponent(year)}`;
+      }
+      return `http://127.0.0.1:8765/api/seminar-places?year=${encodeURIComponent(year)}`;
+    }
+
+    async function fetchSeminarPlaces(year) {
+      try {
+        const res = await fetch(placesProxyUrl(year), { cache: 'no-store' });
+        if (!res.ok) return {};
+        const data = await res.json();
+        return data && typeof data === 'object' ? data : {};
+      } catch (err) {
+        console.warn('집회 장소 목록 조회 실패:', err);
+        return {};
+      }
+    }
+
+    async function enrichSeminarDetails(events, year) {
+      const places = await fetchSeminarPlaces(year);
+      const targets = events.filter((ev) => ev.source === 'seminar' && ev.remoteId);
+      const results = await Promise.all(targets.map(async (ev) => {
+        try {
+          const res = await fetch(detailProxyUrl(ev.remoteId), { cache: 'no-store' });
+          if (!res.ok) return null;
+          const data = await res.json();
+          return { id: ev.id, remoteId: ev.remoteId, data };
+        } catch (err) {
+          console.warn('세미나 상세 조회 실패:', ev.remoteId, err);
+          return null;
+        }
+      }));
+
+      const byId = new Map(results.filter(Boolean).map((r) => [r.id, r]));
+      return events.map((ev) => {
+        const packed = byId.get(ev.id);
+        const detail = packed ? packed.data : null;
+        const placeInfo = places[String(ev.remoteId || '')] || {};
+        const next = { ...ev };
+        // 장소/강사는 새 값이 있을 때만 갱신해, 수정 중 기존 강사 정보가 지워지지 않게 한다
+        if (placeInfo.place) next.location = placeInfo.place;
+        if (placeInfo.speaker) next.speaker = placeInfo.speaker;
+        if (detail && detail.speaker) next.speaker = detail.speaker;
+        if (detail && detail.title) {
+          next.baseTitle = String(detail.title).replace(/^김해\s*/, '').replace(/\s*강연회$/g, '').trim();
+        }
+        applyRemoteMeta(next);
+        if (!next.speaker && ev.speaker) next.speaker = ev.speaker;
+        if (!next.location && ev.location) next.location = ev.location;
+        if (!next.baseTitle && ev.baseTitle) next.baseTitle = ev.baseTitle;
+        rememberRemoteMeta(next);
+        return next;
+      });
+    }
+
+    function publishRemoteEvents(incoming, rangeStart, rangeEnd) {
+      const local = schedules.filter((ev) => ev && !ev.remote && !String(ev.id || '').startsWith('remote-'));
+      const localIds = new Set(local.map((ev) => ev.id));
+
+      const prevRemote = new Map();
+      schedules.forEach((ev) => {
+        const isRemote = ev && (ev.remote || String(ev.id || '').startsWith('remote-'));
+        if (!isRemote) return;
+        prevRemote.set(remoteMetaKey(ev), ev);
+      });
+
+      const outside = schedules.filter((ev) => {
+        const isRemote = ev && (ev.remote || String(ev.id || '').startsWith('remote-'));
+        if (!isRemote) return false;
+        return ev.endDate < rangeStart || ev.startDate >= rangeEnd;
+      });
+
+      const fresh = incoming
+        .filter((ev) => ev && ev.title && !localIds.has(ev.id))
+        .map((ev) => {
+          const key = remoteMetaKey(ev);
+          const old = prevRemote.get(key);
+          const merged = old
+            ? {
+                ...ev,
+                speaker: ev.speaker || old.speaker || '',
+                location: ev.location || old.location || '',
+                baseTitle: ev.baseTitle || old.baseTitle || ''
+              }
+            : { ...ev };
+          applyRemoteMeta(merged);
+          rememberRemoteMeta(merged);
+          return merged;
+        });
+
+      schedules = local.concat(outside, fresh);
+      saveRemoteMetaCache();
+      saveSchedulesToStorage();
+      renderAll();
+    }
+
+    async function syncChurchSchedules(year, force = false) {
+      if (!force && loadedScheduleYears.has(year)) return;
+      const rangeStart = `${year - 1}-12-01`;
+      const rangeEnd = `${year + 1}-02-01`;
+      updateSyncStatus(
+        'loading',
+        '김해교회 일정을 불러오는 중...',
+        '일정 목록과 강사·장소 정보를 가져오고 있습니다.'
+      );
+
+      let failed = 0;
+      const groups = await Promise.all(SCHEDULE_FEEDS.map(async (feed) => {
+        const targetUrl = `${SCHEDULE_API}?${feed.query}&start=${rangeStart}&end=${rangeEnd}`;
+        try {
+          const text = await fetchScheduleText(targetUrl);
+          const items = parseSchedulePayload(text) || [];
+          return items.map((item) => mapFeedEvent(item, feed.key)).filter(Boolean);
+        } catch (err) {
+          failed += 1;
+          console.warn(feed.label + ' 조회 실패:', err);
+          return [];
+        }
+      }));
+
+      if (failed === SCHEDULE_FEEDS.length) {
+        loadedScheduleYears.delete(year);
+        updateSyncStatus(
+          'error',
+          '김해교회 일정을 불러오지 못했습니다.',
+          'start.bat 으로 페이지를 연 뒤 다시 시도해 주세요.'
+        );
+        showToast('김해교회 일정을 불러오지 못했습니다. start.bat 으로 페이지를 열어 주세요.', true);
+        return;
+      }
+
+      const seen = new Set();
+      let unique = [];
+      groups.flat().forEach((ev) => {
+        const key = `${ev.source}|${ev.remoteId || ev.id}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        unique.push(ev);
+      });
+
+      unique = await enrichSeminarDetails(unique, year);
+      publishRemoteEvents(unique, rangeStart, rangeEnd);
+      loadedScheduleYears.add(year);
+
+      const monthPrefix = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+      const monthCount = unique.filter((ev) => ev.startDate.slice(0, 7) <= monthPrefix && ev.endDate.slice(0, 7) >= monthPrefix).length;
+      updateSyncStatus(
+        'success',
+        `김해교회 일정 ${unique.length}건을 불러왔습니다.`,
+        `${currentYear}년 ${currentMonth + 1}월에 표시되는 일정은 ${monthCount}건입니다.`
+      );
+      showToast(`김해교회 일정 ${unique.length}건을 달력에 표시했습니다.`);
+    }
+
+    async function fetchGimhaeChurchSchedules(openModalOnNeedLogin = true) {
+      if (openModalOnNeedLogin) openSyncModal();
+      loadedScheduleYears.delete(currentYear);
+      await syncChurchSchedules(currentYear, true);
+    }
+
+
+    // =========================================================================
+    // 이벤트 리스너 바인딩
+    // =========================================================================
+
+    phoneInput.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/[^0-9]/g, '');
+    });
+
+    managerInput.addEventListener('change', applyManagerPhoneFromSettings);
+
+    startDateInput.addEventListener('change', (e) => {
+      if (!endDateInput.value || endDateInput.value < e.target.value) {
+        endDateInput.value = e.target.value;
+      }
+    });
+
+    document.getElementById('btnOpenNewModalTop').addEventListener('click', () => {
+      openNewModal(formatDateStr(currentYear, currentMonth, 1));
+    });
+
+    document.getElementById('btnSaveEvent').addEventListener('click', handleSaveEvent);
+    document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+    btnDeleteEvent.addEventListener('click', handleDeleteEvent);
+
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!modalBackdrop.classList.contains('hidden')) closeModal();
+        closePrintDropdown();
+      }
+    });
+
+    // 월 이동 네비게이션
+    document.getElementById('btnPrevMonth').addEventListener('click', () => {
+      currentMonth -= 1;
+      if (currentMonth < 0) {
+        currentMonth = 11;
+        currentYear -= 1;
+      }
+      renderAll();
+      syncChurchSchedules(currentYear);
+    });
+
+    document.getElementById('btnNextMonth').addEventListener('click', () => {
+      currentMonth += 1;
+      if (currentMonth > 11) {
+        currentMonth = 0;
+        currentYear += 1;
+      }
+      renderAll();
+      syncChurchSchedules(currentYear);
+    });
+
+    document.getElementById('btnToday').addEventListener('click', () => {
+      currentYear = SYSTEM_TODAY.getFullYear();
+      currentMonth = SYSTEM_TODAY.getMonth();
+      renderAll();
+      syncChurchSchedules(currentYear);
+    });
+
+    // 달력보기 | 목록보기 전환 (중간 구분선 divide-x 유지)
+    const btnViewCalendar = document.getElementById('btnViewCalendar');
+    const btnViewList = document.getElementById('btnViewList');
+
+    function switchToCalendarView() {
+      currentView = 'calendar';
+      calendarViewContainer.classList.remove('hidden');
+      listViewContainer.classList.add('hidden');
+      btnViewCalendar.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white text-[#3B6EA5] transition';
+      btnViewList.className = 'px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition';
+    }
+
+    function switchToListView() {
+      currentView = 'list';
+      calendarViewContainer.classList.add('hidden');
+      listViewContainer.classList.remove('hidden');
+      btnViewList.className = 'px-3 py-1.5 text-xs sm:text-sm font-semibold bg-white text-[#3B6EA5] transition';
+      btnViewCalendar.className = 'px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-gray-900 transition';
+    }
+
+    btnViewCalendar.addEventListener('click', switchToCalendarView);
+    btnViewList.addEventListener('click', switchToListView);
+
+    // 출력 드롭다운 메뉴 제어
+    const btnPrintMenuToggle = document.getElementById('btnPrintMenuToggle');
+    const printDropdownMenu = document.getElementById('printDropdownMenu');
+
+    function closePrintDropdown() {
+      printDropdownMenu.classList.add('hidden');
+    }
+
+    btnPrintMenuToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      printDropdownMenu.classList.toggle('hidden');
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#printDropdownMenu') && !e.target.closest('#btnPrintMenuToggle')) {
+        closePrintDropdown();
+      }
+    });
+
+    document.getElementById('btnPrintA4').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handlePrintA4();
+    });
+    document.getElementById('btnExportJpg').addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handleExportJpg();
+    });
+    window.addEventListener('beforeprint', () => {
+      if (currentView !== 'calendar') switchToCalendarView();
+    });
+
+    // 로그인(ksm.jbch.org) 및 김해교회 성경강연회 추출 팝업 이벤트 바인딩
+    document.getElementById('btnSyncGimhae').addEventListener('click', () => {
+      openSyncModal();
+    });
+
+    document.getElementById('btnOpenChurchLoginPopup').addEventListener('click', () => {
+      const width = 980;
+      const height = 760;
+      const left = Math.max(0, (window.screen.width - width) / 2);
+      const top = Math.max(0, (window.screen.height - height) / 2);
+      window.open(
+        KSM_LOGIN_URL,
+        'KsmJbchLoginPopup',
+        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+      );
+    });
+
+    document.getElementById('btnRetryLiveFetch').addEventListener('click', () => {
+      fetchGimhaeChurchSchedules(true);
+    });
+
+    document.getElementById('settingsStaffName').addEventListener('input', (e) => {
+      if (!e.target.value.trim()) {
+        document.getElementById('settingsStaffPhone').value = '';
+      }
+    });
+
+    document.getElementById('settingsStaffPhone').addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/[^0-9]/g, '');
+    });
+
+    document.getElementById('btnAddStaff').addEventListener('click', async () => {
+      const nameEl = document.getElementById('settingsStaffName');
+      const phoneEl = document.getElementById('settingsStaffPhone');
+      const name = nameEl.value.trim();
+      const phone = phoneEl.value.replace(/\D/g, '');
+      if (!name) {
+        showToast('방송실 담당자 이름을 입력해 주세요.', true);
+        nameEl.focus();
+        return;
+      }
+      const editingIdx = nameEl.getAttribute('data-editing-idx');
+      if (editingIdx !== null && editingIdx !== '') {
+        const idx = parseInt(editingIdx, 10);
+        if (!Number.isNaN(idx) && appSettings.staffList[idx]) {
+          appSettings.staffList[idx] = { name, phone };
+        } else {
+          appSettings.staffList.push({ name, phone });
+        }
+        nameEl.removeAttribute('data-editing-idx');
+      } else {
+        const existing = appSettings.staffList.findIndex((s) => s.name === name);
+        if (existing >= 0) {
+          appSettings.staffList[existing].phone = phone;
+        } else {
+          appSettings.staffList.push({ name, phone });
+        }
+      }
+      await saveSettings();
+      nameEl.value = '';
+      phoneEl.value = '';
+      renderStaffList();
+      refreshManagerOptions();
+      renderAll();
+      showToast('방송실 담당자를 저장했습니다. 달력 방송 표시가 갱신되었습니다.');
+    });
+
+    document.getElementById('staffListContainer').addEventListener('click', async (e) => {
+      const delBtn = e.target.closest('[data-staff-del]');
+      const upBtn = e.target.closest('[data-staff-up]');
+      const editRow = e.target.closest('[data-staff-edit]');
+      if (delBtn) {
+        const idx = parseInt(delBtn.getAttribute('data-staff-del'), 10);
+        appSettings.staffList.splice(idx, 1);
+        await saveSettings();
+        document.getElementById('settingsStaffName').removeAttribute('data-editing-idx');
+        document.getElementById('settingsStaffName').value = '';
+        document.getElementById('settingsStaffPhone').value = '';
+        renderStaffList();
+        refreshManagerOptions();
+        renderAll();
+        return;
+      }
+      if (upBtn) {
+        const idx = parseInt(upBtn.getAttribute('data-staff-up'), 10);
+        if (idx > 0) {
+          const item = appSettings.staffList.splice(idx, 1)[0];
+          appSettings.staffList.splice(idx - 1, 0, item);
+          await saveSettings();
+          renderStaffList();
+          refreshManagerOptions();
+          renderAll();
+        }
+        return;
+      }
+      if (editRow && !e.target.closest('button')) {
+        const idx = parseInt(editRow.getAttribute('data-staff-edit'), 10);
+        const staff = appSettings.staffList[idx];
+        if (!staff) return;
+        const nameEl = document.getElementById('settingsStaffName');
+        const phoneEl = document.getElementById('settingsStaffPhone');
+        nameEl.value = staff.name;
+        phoneEl.value = staff.phone || '';
+        nameEl.setAttribute('data-editing-idx', String(idx));
+        nameEl.focus();
+        showToast('담당자를 수정한 뒤 [추가]를 눌러 저장하세요.');
+      }
+    });
+
+    document.getElementById('btnCloseSyncModal').addEventListener('click', closeSyncModal);
+    document.getElementById('btnCloseSyncModalTop').addEventListener('click', closeSyncModal);
+    syncModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === syncModalBackdrop) closeSyncModal();
+    });
+
+    // 앱 초기화: 공용 저장소 → 로컬 백업 → 김해교회 일정
+    (async function initApp() {
+      loadRemoteMetaCache();
+      const sharedOk = await pullSharedStore();
+      if (!sharedOk) {
+        loadSettings();
+        loadSchedules();
+      }
+      refreshManagerOptions();
+      renderAll();
+      if (sharedOk) {
+        showToast('공용 저장소에서 일정·방송담당자를 불러왔습니다.');
+      }
+      syncChurchSchedules(currentYear);
+    })();
+  </script>
+</body>
+</html>
