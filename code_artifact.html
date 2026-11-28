@@ -144,17 +144,20 @@
       position: absolute;
       min-height: 20px;
       height: auto;
-      padding: 2px 7px;
+      padding: 1px 4px;
       box-sizing: border-box;
       border-radius: 3px;
       color: #fff;
       font-weight: 600;
-      font-size: clamp(0.64rem, 0.86vw, 0.78rem);
-      line-height: 1.2;
+      font-size: clamp(0.52rem, 0.72vw, 0.72rem);
+      line-height: 1.15;
       white-space: normal;
       word-break: keep-all;
       overflow-wrap: anywhere;
-      overflow: visible;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
       pointer-events: auto;
       cursor: pointer;
       box-shadow: none;
@@ -164,13 +167,49 @@
       filter: brightness(0.92);
     }
 
-    .event-bar.is-compact {
-      white-space: nowrap;
-      word-break: normal;
-      overflow-wrap: normal;
-      overflow: hidden;
-      text-overflow: clip;
-      line-height: 1.2;
+    #scheduleModalBackdrop {
+      padding: 8px;
+    }
+    #scheduleModalPanel {
+      width: min(520px, 96vw);
+      max-height: min(88vh, 720px);
+      font-size: clamp(0.78rem, 2.4vw, 0.9rem);
+    }
+    #scheduleModalPanel .modal-head {
+      padding: 0.5rem 0.8rem;
+    }
+    #scheduleModalPanel .modal-head h3 {
+      font-size: clamp(0.95rem, 2.8vw, 1.08rem);
+    }
+    #scheduleModalPanel .modal-body {
+      padding: 0.65rem 0.8rem;
+      gap: 0.5rem;
+    }
+    #scheduleModalPanel label {
+      font-size: clamp(0.72rem, 2.1vw, 0.8rem);
+      margin-bottom: 0.2rem;
+    }
+    #scheduleModalPanel input,
+    #scheduleModalPanel select {
+      height: clamp(1.95rem, 4.6vw, 2.25rem);
+      font-size: inherit;
+      padding-left: 0.55rem;
+      padding-right: 0.55rem;
+    }
+    #scheduleModalPanel textarea {
+      min-height: 3rem;
+      font-size: inherit;
+      padding: 0.45rem 0.55rem;
+    }
+    #scheduleModalPanel .picker-btn {
+      width: clamp(1.95rem, 4.6vw, 2.25rem);
+      height: clamp(1.95rem, 4.6vw, 2.25rem);
+    }
+    #scheduleModalPanel .modal-foot {
+      padding: 0.4rem 0.8rem;
+    }
+    #scheduleModalPanel .modal-foot button {
+      font-size: clamp(0.78rem, 2.2vw, 0.88rem);
     }
 
     html.is-fullscreen,
@@ -374,13 +413,14 @@
       .event-bar {
         height: auto !important;
         min-height: 4.2mm !important;
-        line-height: 1.2 !important;
-        font-size: 7.5pt !important;
-        padding: 0.6mm 1.2mm !important;
+        max-height: none !important;
+        line-height: 1.15 !important;
+        font-size: 7pt !important;
+        padding: 0.4mm 0.8mm !important;
         border-radius: 0.6mm !important;
         white-space: normal !important;
-        overflow: visible !important;
-        text-overflow: clip !important;
+        overflow: hidden !important;
+        -webkit-line-clamp: 2 !important;
       }
     }
   </style>
@@ -557,43 +597,43 @@
   <!-- ===================================================================== -->
   <!-- 일정등록 / 수정 팝업 모달 (첨부 이미지 동일 레이아웃) -->
   <!-- ===================================================================== -->
-  <div id="scheduleModalBackdrop" class="no-print fixed inset-0 bg-black/45 z-50 hidden items-center justify-center p-3 sm:p-4">
-    <div class="bg-white w-full max-w-[660px] rounded-sm shadow-2xl overflow-hidden border border-gray-300 flex flex-col max-h-[92vh]">
+  <div id="scheduleModalBackdrop" class="no-print fixed inset-0 bg-black/45 z-50 hidden items-center justify-center">
+    <div id="scheduleModalPanel" class="bg-white rounded-sm shadow-2xl overflow-hidden border border-gray-300 flex flex-col">
       
       <!-- 상단 하늘색 헤더 (#79A6DC) -->
-      <div class="bg-[#79A6DC] px-6 py-4">
-        <h3 id="modalHeaderTitle" class="text-white text-xl font-bold tracking-tight">일정등록</h3>
+      <div class="modal-head bg-[#79A6DC]">
+        <h3 id="modalHeaderTitle" class="text-white font-bold tracking-tight">일정등록</h3>
       </div>
 
       <!-- 본문 입력 폼 -->
-      <div class="p-6 overflow-y-auto space-y-4 text-sm text-gray-700">
+      <div class="modal-body overflow-y-auto flex flex-col text-gray-700">
         <input type="hidden" id="eventId" />
 
         <!-- 제목 -->
         <div>
-          <label for="inputTitle" class="block font-bold text-gray-800 mb-1.5 text-[15px]">제목</label>
+          <label for="inputTitle" class="block font-bold text-gray-800">제목</label>
           <input
             type="text"
             id="inputTitle"
             placeholder="전체모임"
-            class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+            class="w-full border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
           />
         </div>
 
         <!-- 시작일 / 시작시 -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
-            <label for="inputStartDate" class="block font-bold text-gray-700 mb-1.5 text-[15px]">시작일</label>
+            <label for="inputStartDate" class="block font-bold text-gray-700">시작일</label>
             <div class="relative flex items-center">
               <input
                 type="date"
                 id="inputStartDate"
-                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+                class="w-full pr-10 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
               />
               <button
                 type="button"
                 onclick="openPicker('inputStartDate')"
-                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                class="picker-btn absolute right-0 top-0 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
                 aria-label="시작일 선택"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -604,18 +644,18 @@
           </div>
 
           <div>
-            <label for="inputStartTime" class="block font-bold text-gray-700 mb-1.5 text-[15px]">시작시</label>
+            <label for="inputStartTime" class="block font-bold text-gray-700">시작시</label>
             <div class="relative flex items-center">
               <input
                 type="time"
                 id="inputStartTime"
                 value="19:30"
-                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+                class="w-full pr-10 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
               />
               <button
                 type="button"
                 onclick="openPicker('inputStartTime')"
-                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                class="picker-btn absolute right-0 top-0 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
                 aria-label="시작시 선택"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -627,19 +667,19 @@
         </div>
 
         <!-- 종료일 / 종료시 -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
-            <label for="inputEndDate" class="block font-bold text-gray-700 mb-1.5 text-[15px]">종료일</label>
+            <label for="inputEndDate" class="block font-bold text-gray-700">종료일</label>
             <div class="relative flex items-center">
               <input
                 type="date"
                 id="inputEndDate"
-                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+                class="w-full pr-10 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
               />
               <button
                 type="button"
                 onclick="openPicker('inputEndDate')"
-                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                class="picker-btn absolute right-0 top-0 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
                 aria-label="종료일 선택"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -650,18 +690,18 @@
           </div>
 
           <div>
-            <label for="inputEndTime" class="block font-bold text-gray-700 mb-1.5 text-[15px]">종료시</label>
+            <label for="inputEndTime" class="block font-bold text-gray-700">종료시</label>
             <div class="relative flex items-center">
               <input
                 type="time"
                 id="inputEndTime"
                 value="22:00"
-                class="w-full h-11 pl-3.5 pr-11 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
+                class="w-full pr-10 border border-gray-300 rounded-sm text-gray-700 focus:outline-none focus:border-[#79A6DC]"
               />
               <button
                 type="button"
                 onclick="openPicker('inputEndTime')"
-                class="absolute right-0 top-0 h-11 w-11 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
+                class="picker-btn absolute right-0 top-0 bg-gray-100 border-l border-gray-300 flex items-center justify-center text-gray-600 hover:bg-gray-200 rounded-r-sm"
                 aria-label="종료시 선택"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -673,11 +713,11 @@
         </div>
 
         <!-- 담당자(드롭다운) / 연락처 -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
             <select
               id="inputManager"
-              class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 bg-white focus:outline-none focus:border-[#79A6DC]"
+              class="w-full border border-gray-300 rounded-sm text-gray-800 bg-white focus:outline-none focus:border-[#79A6DC]"
             >
               <option value="">담당자 선택</option>
             </select>
@@ -687,7 +727,7 @@
               type="tel"
               id="inputPhone"
               placeholder="연락처 (번호만입력)"
-              class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+              class="w-full border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
             />
           </div>
         </div>
@@ -698,7 +738,7 @@
             type="text"
             id="inputLocation"
             placeholder="장소 (기본: 대강당)"
-            class="w-full h-11 px-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
+            class="w-full border border-gray-300 rounded-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:border-[#79A6DC]"
           />
         </div>
 
@@ -706,36 +746,36 @@
         <div>
           <textarea
             id="inputMemo"
-            rows="4"
+            rows="3"
             placeholder="메모"
-            class="w-full p-3.5 border border-gray-300 rounded-sm text-gray-800 placeholder-gray-600 focus:outline-none focus:border-[#79A6DC] resize-none"
+            class="w-full border border-gray-300 rounded-sm text-gray-800 placeholder-gray-600 focus:outline-none focus:border-[#79A6DC] resize-none"
           ></textarea>
         </div>
       </div>
 
       <!-- 하단 구분선 및 삭제 / 저장 / 닫기 버튼 -->
-      <div class="border-t border-gray-200 px-6 py-3.5 flex items-center justify-between bg-white">
+      <div class="modal-foot border-t border-gray-200 flex items-center justify-between bg-white">
         <div>
           <button
             type="button"
             id="btnDeleteEvent"
-            class="hidden text-sm font-medium text-red-600 hover:text-red-700 px-2 py-1 rounded hover:bg-red-50 transition"
+            class="hidden font-medium text-red-600 hover:text-red-700 px-2 py-1 rounded hover:bg-red-50 transition"
           >
             삭제
           </button>
         </div>
-        <div class="flex items-center space-x-6">
+        <div class="flex items-center gap-4">
           <button
             type="button"
             id="btnSaveEvent"
-            class="text-[15px] font-medium text-gray-800 hover:text-[#3B6EA5] px-2 py-1 rounded hover:bg-gray-100 transition"
+            class="font-medium text-gray-800 hover:text-[#3B6EA5] px-2 py-1 rounded hover:bg-gray-100 transition"
           >
             저장
           </button>
           <button
             type="button"
             id="btnCloseModal"
-            class="text-[15px] font-medium text-gray-800 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100 transition"
+            class="font-medium text-gray-800 hover:text-gray-600 px-2 py-1 rounded hover:bg-gray-100 transition"
           >
             닫기
           </button>
@@ -1211,10 +1251,23 @@
       return getDefaultBroadcastStaffName();
     }
 
-    function shortenCalendarTitle(title, span) {
-      const chars = Array.from(String(title || ''));
-      if (span >= 3 || chars.length <= 9) return String(title || '');
-      return `${chars.slice(0, 4).join('')}...${chars.slice(-3).join('')}`;
+    function calendarBarStyle(title, span) {
+      const chars = Array.from(String(title || '')).length;
+      const perLine = Math.max(4, span * (span <= 1 ? 5 : span === 2 ? 7 : 9));
+      const needed = Math.max(1, Math.ceil(chars / perLine));
+      const lines = Math.min(2, needed);
+      const basePx = span <= 1 ? 10 : span === 2 ? 11 : 12;
+      let fontPx = basePx;
+      if (needed > 2) {
+        fontPx = Math.max(8, Math.floor(basePx * (2 / needed)));
+      }
+      const lineH = Math.max(11, Math.round(fontPx * 1.18));
+      return {
+        fontPx,
+        lines,
+        lineH,
+        barH: lines * lineH + 4
+      };
     }
 
     function getEventDisplayTitle(ev) {
@@ -1629,21 +1682,13 @@
       const filteredList = getFilteredSchedules();
       const BAR_GAP = 2;
       const BAR_TOP = 28;
-      const LINE_H = 15;
-
-      function estimateBarHeight(title, span) {
-        const charsPerLine = Math.max(6, Math.floor(span * 9));
-        const lines = Math.min(3, Math.max(1, Math.ceil(Array.from(title || '').length / charsPerLine)));
-        return lines * LINE_H + 6;
-      }
 
       for (let week = 0; week < cells.length / 7; week++) {
         const weekCells = cells.slice(week * 7, week * 7 + 7);
         const segments = buildWeekEventSegments(weekCells, filteredList).map((seg) => {
-          const fullTitle = getEventDisplayTitle(seg.ev);
-          const title = shortenCalendarTitle(fullTitle, seg.span);
-          const compact = title !== fullTitle;
-          return { ...seg, fullTitle, title, compact, barH: compact ? LINE_H + 6 : estimateBarHeight(title, seg.span) };
+          const title = getEventDisplayTitle(seg.ev);
+          const style = calendarBarStyle(title, seg.span);
+          return { ...seg, title, ...style };
         });
 
         // 줄(lane)별 누적 높이로 배치해 긴 제목(방송 담당자 포함)이 잘리지 않게 한다
@@ -1655,7 +1700,7 @@
         let cursor = 0;
         for (let lane = 0; lane < laneHeights.length; lane++) {
           laneTops[lane] = cursor;
-          cursor += (laneHeights[lane] || LINE_H + 6) + BAR_GAP;
+          cursor += (laneHeights[lane] || 18) + BAR_GAP;
         }
         const weekMinHeight = Math.max(104, BAR_TOP + cursor + 8);
 
@@ -1703,16 +1748,19 @@
         segments.forEach((seg) => {
           const bar = document.createElement('div');
           const displayTitle = seg.title;
-          bar.className = seg.compact ? 'event-bar is-compact' : 'event-bar';
+          bar.className = 'event-bar';
           bar.setAttribute('data-event-id', seg.ev.id);
-          bar.title = `${seg.fullTitle || displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
+          bar.title = `${displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
           bar.textContent = displayTitle;
           bar.style.background = colorForLane(seg.lane);
+          bar.style.fontSize = `${seg.fontPx}px`;
+          bar.style.lineHeight = `${seg.lineH}px`;
           const inset = 2;
           bar.style.left = `calc(${(seg.startCol / 7) * 100}% + ${inset}px)`;
           bar.style.width = `calc(${(seg.span / 7) * 100}% - ${inset * 2}px)`;
           bar.style.top = `${laneTops[seg.lane] || 0}px`;
           bar.style.minHeight = `${seg.barH}px`;
+          bar.style.maxHeight = `${seg.barH}px`;
           bar.addEventListener('click', (e) => {
             e.stopPropagation();
             openEditModal(seg.ev.id);
