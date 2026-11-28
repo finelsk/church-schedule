@@ -144,18 +144,18 @@
       position: absolute;
       min-height: 20px;
       height: auto;
-      padding: 1px 4px;
+      padding: 2px 7px;
       box-sizing: border-box;
       border-radius: 3px;
       color: #fff;
       font-weight: 600;
-      font-size: clamp(0.52rem, 0.72vw, 0.72rem);
-      line-height: 1.15;
+      font-size: clamp(0.64rem, 0.86vw, 0.78rem);
+      line-height: 1.2;
       white-space: normal;
       word-break: keep-all;
       overflow-wrap: anywhere;
       display: -webkit-box;
-      -webkit-line-clamp: 2;
+      -webkit-line-clamp: 1;
       -webkit-box-orient: vertical;
       overflow: hidden;
       pointer-events: auto;
@@ -1251,23 +1251,45 @@
       return getDefaultBroadcastStaffName();
     }
 
-    function calendarBarStyle(title, span) {
-      const chars = Array.from(String(title || '')).length;
-      const perLine = Math.max(4, span * (span <= 1 ? 5 : span === 2 ? 7 : 9));
-      const needed = Math.max(1, Math.ceil(chars / perLine));
-      const lines = Math.min(2, needed);
-      const basePx = span <= 1 ? 10 : span === 2 ? 11 : 12;
-      let fontPx = basePx;
-      if (needed > 2) {
-        fontPx = Math.max(8, Math.floor(basePx * (2 / needed)));
+    const CALENDAR_FONT_STANDARD = 12.5;
+    const CALENDAR_FONT_MIN = 8;
+
+    function overlapForSegment(weekCells, events, seg) {
+      let max = 0;
+      for (let c = seg.startCol; c <= seg.endCol; c++) {
+        const dateStr = weekCells[c].dateStr;
+        const count = events.filter((ev) => ev.startDate <= dateStr && ev.endDate >= dateStr).length;
+        if (count > max) max = count;
       }
-      const lineH = Math.max(11, Math.round(fontPx * 1.18));
-      return {
-        fontPx,
-        lines,
-        lineH,
-        barH: lines * lineH + 4
-      };
+      return max;
+    }
+
+    function calendarBarStyle(title, span, overlap, colWidth) {
+      const chars = Array.from(String(title || '')).length;
+      const width = Math.max(28, span * colWidth - 12);
+      const allowTwoLines = overlap <= 1;
+      const maxLines = allowTwoLines ? 2 : 1;
+
+      function capacity(fontPx, lines) {
+        const charW = fontPx * 0.96;
+        const perLine = Math.max(1, Math.floor(width / charW));
+        return perLine * lines;
+      }
+
+      let fontPx = CALENDAR_FONT_STANDARD;
+      if (chars <= capacity(fontPx, 1)) {
+        return { fontPx, shrink: false, lines: 1, lineH: 15, barH: 22 };
+      }
+      if (allowTwoLines && chars <= capacity(fontPx, 2)) {
+        return { fontPx, shrink: false, lines: 2, lineH: 15, barH: 36 };
+      }
+      while (fontPx > CALENDAR_FONT_MIN && chars > capacity(fontPx, maxLines)) {
+        fontPx -= 0.5;
+      }
+      const perLine = Math.max(1, Math.floor(width / (fontPx * 0.96)));
+      const lines = Math.min(maxLines, Math.max(1, Math.ceil(chars / perLine)));
+      const lineH = Math.max(11, Math.round(fontPx * 1.2));
+      return { fontPx, shrink: true, lines, lineH, barH: lines * lineH + 4 };
     }
 
     function getEventDisplayTitle(ev) {
@@ -1683,11 +1705,14 @@
       const BAR_GAP = 2;
       const BAR_TOP = 28;
 
+      const colWidth = (calendarGrid.clientWidth || calendarViewContainer.clientWidth || 980) / 7;
+
       for (let week = 0; week < cells.length / 7; week++) {
         const weekCells = cells.slice(week * 7, week * 7 + 7);
         const segments = buildWeekEventSegments(weekCells, filteredList).map((seg) => {
           const title = getEventDisplayTitle(seg.ev);
-          const style = calendarBarStyle(title, seg.span);
+          const overlap = overlapForSegment(weekCells, filteredList, seg);
+          const style = calendarBarStyle(title, seg.span, overlap, colWidth);
           return { ...seg, title, ...style };
         });
 
@@ -1753,8 +1778,12 @@
           bar.title = `${displayTitle} (${seg.ev.startDate} ~ ${seg.ev.endDate})`;
           bar.textContent = displayTitle;
           bar.style.background = colorForLane(seg.lane);
-          bar.style.fontSize = `${seg.fontPx}px`;
-          bar.style.lineHeight = `${seg.lineH}px`;
+          bar.style.webkitLineClamp = String(seg.lines || 1);
+          bar.style.lineClamp = String(seg.lines || 1);
+          if (seg.shrink) {
+            bar.style.fontSize = `${seg.fontPx}px`;
+            bar.style.lineHeight = `${seg.lineH}px`;
+          }
           const inset = 2;
           bar.style.left = `calc(${(seg.startCol / 7) * 100}% + ${inset}px)`;
           bar.style.width = `calc(${(seg.span / 7) * 100}% - ${inset * 2}px)`;
