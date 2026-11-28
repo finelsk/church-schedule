@@ -1252,66 +1252,79 @@
     }
 
     const CALENDAR_FONT_MIN = 8;
-    let calendarFontMeasureCtx = null;
+    let barMeasureProbe = null;
+
+    function getBarMeasureProbe() {
+      if (!barMeasureProbe) {
+        barMeasureProbe = document.createElement('div');
+        barMeasureProbe.className = 'event-bar';
+        barMeasureProbe.setAttribute('aria-hidden', 'true');
+        barMeasureProbe.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;height:auto;min-height:0;max-height:none;overflow:visible;-webkit-line-clamp:unset;line-clamp:unset;pointer-events:none;';
+        document.body.appendChild(barMeasureProbe);
+      }
+      return barMeasureProbe;
+    }
 
     function getStandardBarFontPx() {
-      const probe = document.createElement('div');
-      probe.className = 'event-bar';
-      probe.style.cssText = 'position:absolute;visibility:hidden;left:-9999px;top:0;';
-      document.body.appendChild(probe);
-      const px = parseFloat(window.getComputedStyle(probe).fontSize) || 12.5;
-      probe.remove();
-      return px;
+      const probe = getBarMeasureProbe();
+      probe.style.fontSize = '';
+      probe.style.lineHeight = '';
+      probe.style.width = '200px';
+      probe.textContent = '가';
+      return parseFloat(window.getComputedStyle(probe).fontSize) || 12.5;
     }
 
-    function measureBarTextWidth(text, fontPx) {
-      if (!calendarFontMeasureCtx) {
-        calendarFontMeasureCtx = document.createElement('canvas').getContext('2d');
+    function measureRenderedBar(title, barWidth, fontPx) {
+      const probe = getBarMeasureProbe();
+      probe.style.width = `${Math.max(24, barWidth)}px`;
+      if (fontPx) {
+        probe.style.fontSize = `${fontPx}px`;
+        probe.style.lineHeight = '1.2';
+      } else {
+        probe.style.fontSize = '';
+        probe.style.lineHeight = '';
       }
-      calendarFontMeasureCtx.font = `600 ${fontPx}px "Noto Sans KR", "Malgun Gothic", sans-serif`;
-      return calendarFontMeasureCtx.measureText(text).width;
-    }
-
-    function wrapBarLines(title, fontPx, maxWidth) {
-      const chars = Array.from(String(title || ''));
-      if (!chars.length) return [''];
-      const lines = [];
-      let current = '';
-      chars.forEach((ch) => {
-        const next = current + ch;
-        if (current && measureBarTextWidth(next, fontPx) > maxWidth) {
-          lines.push(current);
-          current = ch;
-        } else {
-          current = next;
-        }
-      });
-      if (current) lines.push(current);
-      return lines;
+      probe.textContent = title || '';
+      const cs = window.getComputedStyle(probe);
+      const fontSize = parseFloat(cs.fontSize) || fontPx || 12.5;
+      const lineH = parseFloat(cs.lineHeight) || fontSize * 1.2;
+      const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+      const contentH = Math.max(lineH, probe.scrollHeight - padY);
+      const lines = Math.max(1, Math.round(contentH / lineH));
+      return {
+        lines,
+        lineH,
+        fontSize,
+        barH: Math.ceil(padY + Math.min(lines, 2) * lineH)
+      };
     }
 
     function calendarBarStyle(title, span, colWidth, standardPx) {
-      const width = Math.max(36, span * colWidth - 14);
-      const defaultLineH = Math.round(standardPx * 1.2);
-
-      const atDefault = wrapBarLines(title, standardPx, width);
-      if (atDefault.length <= 2) {
-        const lines = Math.max(1, atDefault.length);
+      const barWidth = Math.max(36, span * colWidth - 4);
+      const atDefault = measureRenderedBar(title, barWidth);
+      if (atDefault.lines <= 2) {
         return {
-          fontPx: standardPx,
+          fontPx: atDefault.fontSize || standardPx,
           shrink: false,
-          lines,
-          lineH: defaultLineH,
-          barH: lines === 1 ? 22 : 22 + defaultLineH
+          lines: atDefault.lines,
+          lineH: atDefault.lineH,
+          barH: atDefault.barH
         };
       }
 
       let fontPx = standardPx;
-      while (fontPx > CALENDAR_FONT_MIN && wrapBarLines(title, fontPx, width).length > 2) {
+      let measured = atDefault;
+      while (fontPx > CALENDAR_FONT_MIN && measured.lines > 2) {
         fontPx -= 0.5;
+        measured = measureRenderedBar(title, barWidth, fontPx);
       }
-      const lineH = Math.max(11, Math.round(fontPx * 1.2));
-      return { fontPx, shrink: true, lines: 2, lineH, barH: 2 * lineH + 4 };
+      return {
+        fontPx,
+        shrink: true,
+        lines: Math.min(2, measured.lines),
+        lineH: measured.lineH,
+        barH: measured.barH
+      };
     }
 
     function getEventDisplayTitle(ev) {
@@ -1810,6 +1823,7 @@
           bar.style.left = `calc(${(seg.startCol / 7) * 100}% + ${inset}px)`;
           bar.style.width = `calc(${(seg.span / 7) * 100}% - ${inset * 2}px)`;
           bar.style.top = `${laneTops[seg.lane] || 0}px`;
+          bar.style.height = `${seg.barH}px`;
           bar.style.minHeight = `${seg.barH}px`;
           bar.style.maxHeight = `${seg.barH}px`;
           bar.addEventListener('click', (e) => {
