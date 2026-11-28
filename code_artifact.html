@@ -724,7 +724,7 @@
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2 items-end">
+          <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto_auto] gap-2 items-end">
             <div>
               <label for="settingsStaffName" class="block text-xs font-semibold text-gray-600 mb-1">담당자 이름</label>
               <input type="text" id="settingsStaffName" placeholder="예: 신이삭"
@@ -739,12 +739,16 @@
               class="h-10 px-3.5 bg-[#79A6DC] hover:bg-[#6594CE] text-white text-sm font-medium rounded-sm transition whitespace-nowrap">
               추가
             </button>
+            <button type="button" id="btnCancelStaffEdit"
+              class="hidden h-10 px-3 text-sm font-medium text-gray-600 border border-gray-300 rounded-sm hover:bg-gray-50 transition whitespace-nowrap">
+              취소
+            </button>
           </div>
 
           <div id="staffListContainer" class="border border-gray-200 rounded divide-y divide-gray-100 bg-gray-50/50 min-h-[48px]">
             <!-- 담당자 목록 -->
           </div>
-          <p class="text-[11px] text-gray-500">목록의 첫 번째 담당자가 달력 강연회 표시의 기본 방송 담당자로 사용됩니다.</p>
+          <p class="text-[11px] text-gray-500">목록의 첫 번째 담당자가 달력 표시의 기본 방송 담당자입니다. 행을 눌러 수정한 뒤 <strong>저장</strong>을 누르세요.</p>
         </section>
       </div>
 
@@ -791,6 +795,7 @@
       staffList: []
     };
     let remoteMetaCache = {};
+    let staffEditingIndex = null;
 
     function isServedOverHttp() {
       return location.protocol === 'http:' || location.protocol === 'https:';
@@ -881,11 +886,13 @@
     }
 
     async function pushSharedStore(options = {}) {
-      const includeSchedules = options.includeSchedules !== false;
-      const payload = { settings: appSettings };
-      if (includeSchedules) {
-        payload.schedules = getLocalSchedulesOnly();
-      }
+      const includeSchedules = options.includeSchedules === true;
+      const includeSettings = options.includeSettings !== false;
+      const includeRemoteMeta = options.includeRemoteMeta !== false;
+      const payload = {};
+      if (includeSettings) payload.settings = appSettings;
+      if (includeSchedules) payload.schedules = getLocalSchedulesOnly();
+      if (includeRemoteMeta) payload.remoteMeta = remoteMetaCache;
       try {
         const res = await fetch(storeApiUrl(), {
           method: 'POST',
@@ -902,8 +909,8 @@
 
     async function saveSettings() {
       saveSettingsLocal();
-      // 방송담당자만 저장할 때는 일정 배열을 건드리지 않아 강사 메타가 사라지지 않게 한다
-      await pushSharedStore({ includeSchedules: false });
+      // 방송담당자 저장 시 일정 배열은 건드리지 않는다
+      return pushSharedStore({ includeSchedules: false, includeSettings: true, includeRemoteMeta: true });
     }
 
     async function pullSharedStore() {
@@ -913,6 +920,10 @@
         const data = await res.json();
         if (!data || typeof data !== 'object') return false;
         if (data.settings) loadSettingsFromObject(data.settings);
+        if (data.remoteMeta && typeof data.remoteMeta === 'object') {
+          remoteMetaCache = { ...remoteMetaCache, ...data.remoteMeta };
+          saveRemoteMetaCache();
+        }
         if (Array.isArray(data.schedules)) {
           schedules = data.schedules.filter((ev) => ev && ev.id && !ev.remote && !String(ev.id).startsWith('remote-'));
         }
@@ -927,6 +938,49 @@
         console.warn('공용 저장소 연결 실패, 로컬 데이터 사용:', err);
         return false;
       }
+    }
+
+    function updateStaffSaveButton() {
+      const btn = document.getElementById('btnAddStaff');
+      const cancelBtn = document.getElementById('btnCancelStaffEdit');
+      if (!btn) return;
+      if (staffEditingIndex !== null && staffEditingIndex >= 0) {
+        btn.textContent = '저장';
+        if (cancelBtn) cancelBtn.classList.remove('hidden');
+      } else {
+        btn.textContent = '추가';
+        if (cancelBtn) cancelBtn.classList.add('hidden');
+      }
+    }
+
+    function clearStaffEditForm() {
+      staffEditingIndex = null;
+      const nameEl = document.getElementById('settingsStaffName');
+      const phoneEl = document.getElementById('settingsStaffPhone');
+      if (nameEl) {
+        nameEl.value = '';
+        nameEl.removeAttribute('data-editing-idx');
+      }
+      if (phoneEl) phoneEl.value = '';
+      updateStaffSaveButton();
+    }
+
+    function beginStaffEdit(idx) {
+      const staff = appSettings.staffList[idx];
+      if (!staff) return;
+      staffEditingIndex = idx;
+      const nameEl = document.getElementById('settingsStaffName');
+      const phoneEl = document.getElementById('settingsStaffPhone');
+      if (nameEl) {
+        nameEl.value = staff.name;
+        nameEl.setAttribute('data-editing-idx', String(idx));
+        nameEl.focus();
+        nameEl.select();
+      }
+      if (phoneEl) phoneEl.value = staff.phone || '';
+      updateStaffSaveButton();
+      renderStaffList();
+      showToast(`${idx === 0 ? '기본 방송담당자' : '담당자'}를 수정한 뒤 [저장]을 누르세요.`);
     }
 
     function getDefaultBroadcastStaffName() {
@@ -982,10 +1036,11 @@
     }
 
     function getEventDisplayTitle(ev) {
+      applyRemoteMeta(ev);
       const base = getEventBaseTitle(ev);
       const speaker = resolveSpeakerShort(ev);
       const broadcast = getDefaultBroadcastStaffName();
-      const isSeminarLike = !!(ev && (ev.source === 'seminar' || ev.speaker || (ev.title || '').includes('강연회')));
+      const isSeminarLike = !!(ev && (ev.source === 'seminar' || ev.speaker || speaker || (ev.title || '').includes('강연회')));
 
       // 강연회: 제목_강사P |방송 _담당자
       if (isSeminarLike) {
@@ -1015,15 +1070,16 @@
       }
       appSettings.staffList.forEach((staff, idx) => {
         const row = document.createElement('div');
-        row.className = 'flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer hover:bg-blue-50/60';
+        const editing = staffEditingIndex === idx;
+        row.className = `flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer ${editing ? 'bg-blue-50 ring-1 ring-[#79A6DC]' : 'hover:bg-blue-50/60'}`;
         row.setAttribute('data-staff-edit', String(idx));
         row.innerHTML = `
           <div class="min-w-0">
-            <div class="font-semibold text-gray-800 text-sm">${escapeHtml(staff.name)}${idx === 0 ? ' <span class="text-[11px] text-[#3B6EA5] font-medium">(기본·방송표시)</span>' : ''}</div>
+            <div class="font-semibold text-gray-800 text-sm">${escapeHtml(staff.name)}${idx === 0 ? ' <span class="text-[11px] text-[#3B6EA5] font-medium">(기본·방송표시)</span>' : ''}${editing ? ' <span class="text-[11px] text-amber-700 font-medium">수정 중</span>' : ''}</div>
             <div class="text-xs text-gray-500">${escapeHtml(formatPhoneDisplay(staff.phone) || '전화번호 없음')}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            ${idx > 0 ? `<button type="button" data-staff-up="${idx}" class="text-xs px-2 py-1 text-gray-600 hover:bg-gray-100 rounded">위로</button>` : ''}
+            ${idx > 0 ? `<button type="button" data-staff-up="${idx}" class="text-xs px-2 py-1 text-gray-600 hover:bg-gray-100 rounded">기본으로</button>` : ''}
             <button type="button" data-staff-del="${idx}" class="text-xs px-2 py-1 text-red-600 hover:bg-red-50 rounded">삭제</button>
           </div>
         `;
@@ -1129,7 +1185,8 @@
       } catch (e) {
         console.warn('일정 저장 실패:', e);
       }
-      pushSharedStore();
+      // 일정 저장 시에도 현재 방송담당자·강사 메타를 함께 유지한다
+      pushSharedStore({ includeSchedules: true, includeSettings: true, includeRemoteMeta: true });
     }
 
     /**
@@ -1535,6 +1592,8 @@
     }
 
     function renderAll() {
+      // 표시 직전에 강사/장소 캐시를 다시 입혀, 방송담당자 수정 후에도 강사가 유지되게 한다
+      schedules.forEach((ev) => applyRemoteMeta(ev));
       renderTodayDetails();
       renderCalendar();
       renderListView();
@@ -2206,6 +2265,7 @@
         });
 
       schedules = local.concat(outside, fresh);
+      schedules.forEach((ev) => rememberRemoteMeta(ev));
       saveRemoteMetaCache();
       saveSchedulesToStorage();
       renderAll();
@@ -2416,13 +2476,35 @@
     });
 
     document.getElementById('settingsStaffName').addEventListener('input', (e) => {
-      if (!e.target.value.trim()) {
+      if (!e.target.value.trim() && staffEditingIndex === null) {
         document.getElementById('settingsStaffPhone').value = '';
+      }
+    });
+
+    document.getElementById('settingsStaffName').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btnAddStaff').click();
+      } else if (e.key === 'Escape') {
+        clearStaffEditForm();
+        renderStaffList();
       }
     });
 
     document.getElementById('settingsStaffPhone').addEventListener('input', (e) => {
       e.target.value = e.target.value.replace(/[^0-9]/g, '');
+    });
+
+    document.getElementById('settingsStaffPhone').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        document.getElementById('btnAddStaff').click();
+      }
+    });
+
+    document.getElementById('btnCancelStaffEdit').addEventListener('click', () => {
+      clearStaffEditForm();
+      renderStaffList();
     });
 
     document.getElementById('btnAddStaff').addEventListener('click', async () => {
@@ -2435,15 +2517,16 @@
         nameEl.focus();
         return;
       }
-      const editingIdx = nameEl.getAttribute('data-editing-idx');
-      if (editingIdx !== null && editingIdx !== '') {
-        const idx = parseInt(editingIdx, 10);
-        if (!Number.isNaN(idx) && appSettings.staffList[idx]) {
-          appSettings.staffList[idx] = { name, phone };
-        } else {
-          appSettings.staffList.push({ name, phone });
+
+      // DOM 속성이 아닌 메모리 인덱스로 수정해, 이름 변경 시 새 항목이 생기는 문제를 막는다
+      const editingIdx = staffEditingIndex;
+      if (editingIdx !== null && editingIdx >= 0 && editingIdx < appSettings.staffList.length) {
+        const duplicateIdx = appSettings.staffList.findIndex((s, i) => i !== editingIdx && s.name === name);
+        if (duplicateIdx >= 0) {
+          showToast('같은 이름의 담당자가 이미 있습니다.', true);
+          return;
         }
-        nameEl.removeAttribute('data-editing-idx');
+        appSettings.staffList[editingIdx] = { name, phone };
       } else {
         const existing = appSettings.staffList.findIndex((s) => s.name === name);
         if (existing >= 0) {
@@ -2452,13 +2535,17 @@
           appSettings.staffList.push({ name, phone });
         }
       }
-      await saveSettings();
-      nameEl.value = '';
-      phoneEl.value = '';
+
+      const saved = await saveSettings();
+      clearStaffEditForm();
       renderStaffList();
-      refreshManagerOptions();
+      refreshManagerOptions(name);
       renderAll();
-      showToast('방송실 담당자를 저장했습니다. 달력 방송 표시가 갱신되었습니다.');
+      if (saved) {
+        showToast('방송실 담당자를 저장했습니다. 달력 방송 표시가 갱신되었습니다.');
+      } else {
+        showToast('로컬에는 저장됐지만 공용 저장 동기화에 실패했습니다. 잠시 후 다시 저장해 주세요.', true);
+      }
     });
 
     document.getElementById('staffListContainer').addEventListener('click', async (e) => {
@@ -2467,39 +2554,34 @@
       const editRow = e.target.closest('[data-staff-edit]');
       if (delBtn) {
         const idx = parseInt(delBtn.getAttribute('data-staff-del'), 10);
+        if (Number.isNaN(idx) || !appSettings.staffList[idx]) return;
         appSettings.staffList.splice(idx, 1);
-        await saveSettings();
-        document.getElementById('settingsStaffName').removeAttribute('data-editing-idx');
-        document.getElementById('settingsStaffName').value = '';
-        document.getElementById('settingsStaffPhone').value = '';
+        const saved = await saveSettings();
+        clearStaffEditForm();
         renderStaffList();
         refreshManagerOptions();
         renderAll();
+        showToast(saved ? '담당자를 삭제했습니다.' : '삭제(로컬) 완료. 공용 동기화는 실패했습니다.', !saved);
         return;
       }
       if (upBtn) {
         const idx = parseInt(upBtn.getAttribute('data-staff-up'), 10);
-        if (idx > 0) {
+        if (idx > 0 && appSettings.staffList[idx]) {
           const item = appSettings.staffList.splice(idx, 1)[0];
-          appSettings.staffList.splice(idx - 1, 0, item);
-          await saveSettings();
+          appSettings.staffList.unshift(item);
+          staffEditingIndex = null;
+          const saved = await saveSettings();
+          clearStaffEditForm();
           renderStaffList();
           refreshManagerOptions();
           renderAll();
+          showToast(saved ? `"${item.name}"을(를) 기본 방송담당자로 지정했습니다.` : '기본 지정(로컬) 완료. 공용 동기화는 실패했습니다.', !saved);
         }
         return;
       }
       if (editRow && !e.target.closest('button')) {
         const idx = parseInt(editRow.getAttribute('data-staff-edit'), 10);
-        const staff = appSettings.staffList[idx];
-        if (!staff) return;
-        const nameEl = document.getElementById('settingsStaffName');
-        const phoneEl = document.getElementById('settingsStaffPhone');
-        nameEl.value = staff.name;
-        phoneEl.value = staff.phone || '';
-        nameEl.setAttribute('data-editing-idx', String(idx));
-        nameEl.focus();
-        showToast('담당자를 수정한 뒤 [추가]를 눌러 저장하세요.');
+        if (!Number.isNaN(idx)) beginStaffEdit(idx);
       }
     });
 

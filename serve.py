@@ -33,6 +33,7 @@ def default_store():
     return {
         "schedules": [],
         "settings": {"staffList": []},
+        "remoteMeta": {},
         "updatedAt": None,
     }
 
@@ -50,10 +51,13 @@ def read_store():
             return default_store()
         data.setdefault("schedules", [])
         data.setdefault("settings", {"staffList": []})
+        data.setdefault("remoteMeta", {})
         if not isinstance(data["schedules"], list):
             data["schedules"] = []
         if not isinstance(data["settings"], dict):
             data["settings"] = {"staffList": []}
+        if not isinstance(data["remoteMeta"], dict):
+            data["remoteMeta"] = {}
         data["settings"].setdefault("staffList", [])
         return data
 
@@ -63,6 +67,7 @@ def write_store(data):
     payload = {
         "schedules": data.get("schedules", []),
         "settings": data.get("settings", {"staffList": []}),
+        "remoteMeta": data.get("remoteMeta", {}),
         "updatedAt": utc_now(),
     }
     tmp_path = STORE_PATH + ".tmp"
@@ -179,6 +184,20 @@ class Handler(SimpleHTTPRequestHandler):
         if "settings" in body and isinstance(body["settings"], dict):
             current["settings"] = body["settings"]
             current["settings"].setdefault("staffList", [])
+            if not isinstance(current["settings"].get("staffList"), list):
+                current["settings"]["staffList"] = []
+        if "remoteMeta" in body and isinstance(body["remoteMeta"], dict):
+            merged = dict(current.get("remoteMeta") or {})
+            for key, value in body["remoteMeta"].items():
+                if not key or not isinstance(value, dict):
+                    continue
+                prev = merged.get(key) or {}
+                merged[key] = {
+                    "speaker": value.get("speaker") or prev.get("speaker") or "",
+                    "location": value.get("location") or prev.get("location") or "",
+                    "baseTitle": value.get("baseTitle") or prev.get("baseTitle") or "",
+                }
+            current["remoteMeta"] = merged
         saved = write_store(current)
         self._write_json(200, {"ok": True, "store": saved})
 
