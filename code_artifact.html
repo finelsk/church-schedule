@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/11.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/11.7.1/firebase-firestore-compat.js"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -920,6 +922,19 @@
     const LOCAL_SCHEDULE_PROXY = 'http://127.0.0.1:8765/api/schedules?url=';
     const LOCAL_DETAIL_PROXY = 'http://127.0.0.1:8765/api/seminar-detail?id=';
     const LOCAL_STORE_URL = 'http://127.0.0.1:8765/api/store';
+    const FALLBACK_API_ORIGIN = 'https://church-schedule-47c7.onrender.com';
+    const FIREBASE_CONFIG = {
+      apiKey: 'AIzaSyBBFOnoqaOf732DHA68MWwNkktsjaaZiAE',
+      authDomain: 'castplan-e94e4.firebaseapp.com',
+      projectId: 'castplan-e94e4',
+      storageBucket: 'castplan-e94e4.firebasestorage.app',
+      messagingSenderId: '886148352089',
+      appId: '1:886148352089:web:fc6a17154f346822e08948'
+    };
+
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const firebaseDb = firebase.firestore();
+    const firestoreStoreDoc = firebaseDb.collection('churchSchedule').doc('store');
     const KSM_LOGIN_URL = 'https://ksm.jbch.org';
     const SCHEDULE_FEEDS = [
       { key: 'church', label: '교회일정', query: 'gCode=&chId=42' },
@@ -942,6 +957,82 @@
     function storeApiUrl() {
       if (isServedOverHttp()) return `${location.origin}/api/store`;
       return LOCAL_STORE_URL;
+    }
+
+    function toFirestoreData(value) {
+      return JSON.parse(JSON.stringify(value));
+    }
+
+    function emptyStore() {
+      return {
+        schedules: [],
+        settings: { staffList: [] },
+        remoteMeta: {},
+        updatedAt: null
+      };
+    }
+
+    const STORE_VERSION_KEY = 'gimhae_church_store_version_v1';
+    let knownStoreVersion = '';
+    let lastPushedVersion = '';
+
+    function loadKnownStoreVersion() {
+      try {
+        knownStoreVersion = localStorage.getItem(STORE_VERSION_KEY) || '';
+      } catch (err) {
+        knownStoreVersion = '';
+      }
+    }
+
+    function rememberStoreVersion(version) {
+      knownStoreVersion = String(version || '');
+      try {
+        if (knownStoreVersion) localStorage.setItem(STORE_VERSION_KEY, knownStoreVersion);
+      } catch (err) {
+        console.warn(err);
+      }
+    }
+
+    function applyStoreData(data) {
+      if (!data || typeof data !== 'object') return false;
+      if (data.updatedAt) rememberStoreVersion(data.updatedAt);
+      if (data.settings) loadSettingsFromObject(data.settings);
+      if (data.remoteMeta && typeof data.remoteMeta === 'object') {
+        remoteMetaCache = { ...remoteMetaCache, ...data.remoteMeta };
+        saveRemoteMetaCache();
+      }
+      if (Array.isArray(data.schedules)) {
+        schedules = data.schedules.filter((ev) => ev && ev.id && !isPlaceholderEvent(ev));
+        schedules.forEach((ev) => {
+          applyRemoteMeta(ev);
+          rememberRemoteMeta(ev);
+        });
+      }
+      saveSettingsLocal();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules));
+      } catch (err) {
+        console.warn(err);
+      }
+      return true;
+    }
+
+    function mergeRemoteMetaMaps(current, incoming) {
+      const merged = { ...(current || {}) };
+      Object.keys(incoming || {}).forEach((key) => {
+        const value = incoming[key];
+        if (!key || !value || typeof value !== 'object') return;
+        const prev = merged[key] || {};
+        merged[key] = {
+          speaker: value.speaker || prev.speaker || '',
+          location: value.location || prev.location || '',
+          baseTitle: value.baseTitle || prev.baseTitle || '',
+          manager: value.manager || prev.manager || '',
+          phone: value.phone || prev.phone || '',
+          memo: value.memo || prev.memo || ''
+        };
+      });
+      return merged;
     }
 
     function remoteMetaKey(ev) {
@@ -1050,6 +1141,29 @@
       if (includeSettings) payload.settings = appSettings;
       if (includeSchedules) payload.schedules = getPersistableSchedules();
       if (includeRemoteMeta) payload.remoteMeta = remoteMetaCache;
+
+      try {
+        await firebaseDb.runTransaction(async (tx) => {
+          const snap = await tx.get(firestoreStoreDoc);
+          const current = snap.exists ? { ...emptyStore(), ...snap.data() } : emptyStore();
+          if (includeSchedules && Array.isArray(payload.schedules)) current.schedules = payload.schedules;
+          if (includeSettings && payload.settings && typeof payload.settings === 'object') {
+            current.settings = payload.settings;
+            if (!Array.isArray(current.settings.staffList)) current.settings.staffList = [];
+          }
+          if (includeRemoteMeta && payload.remoteMeta && typeof payload.remoteMeta === 'object') {
+            current.remoteMeta = mergeRemoteMetaMaps(current.remoteMeta, payload.remoteMeta);
+          }
+          current.updatedAt = new Date().toISOString();
+          lastPushedVersion = current.updatedAt;
+          tx.set(firestoreStoreDoc, toFirestoreData(current));
+        });
+        rememberStoreVersion(lastPushedVersion);
+        return true;
+      } catch (err) {
+        console.warn('Firestore 저장 실패, 서버 API로 재시도:', err);
+      }
+
       try {
         const res = await fetch(storeApiUrl(), {
           method: 'POST',
@@ -1070,31 +1184,45 @@
       return pushSharedStore({ includeSchedules: false, includeSettings: true, includeRemoteMeta: true });
     }
 
+    async function fetchJsonStore(url) {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data && typeof data === 'object' ? data : null;
+    }
+
+    // 반환: 'unchanged' | 'updated' | false
     async function pullSharedStore() {
       try {
-        const res = await fetch(storeApiUrl(), { cache: 'no-store' });
-        if (!res.ok) return false;
-        const data = await res.json();
-        if (!data || typeof data !== 'object') return false;
-        if (data.settings) loadSettingsFromObject(data.settings);
-        if (data.remoteMeta && typeof data.remoteMeta === 'object') {
-          remoteMetaCache = { ...remoteMetaCache, ...data.remoteMeta };
-          saveRemoteMetaCache();
+        const snap = await firestoreStoreDoc.get();
+        if (snap.exists) {
+          const data = snap.data();
+          if (data.updatedAt && data.updatedAt === knownStoreVersion) return 'unchanged';
+          applyStoreData(data);
+          return 'updated';
         }
-        if (Array.isArray(data.schedules)) {
-          schedules = data.schedules.filter((ev) => ev && ev.id && !isPlaceholderEvent(ev));
-          schedules.forEach((ev) => {
-            applyRemoteMeta(ev);
-            rememberRemoteMeta(ev);
-          });
+
+        const migrated = await fetchJsonStore(`${FALLBACK_API_ORIGIN}/api/store`);
+        if (migrated) {
+          const stamp = new Date().toISOString();
+          applyStoreData({ ...migrated, updatedAt: stamp });
+          await firestoreStoreDoc.set(toFirestoreData({
+            schedules: Array.isArray(migrated.schedules) ? migrated.schedules : [],
+            settings: migrated.settings || { staffList: [] },
+            remoteMeta: migrated.remoteMeta || {},
+            updatedAt: stamp
+          }));
+          return 'updated';
         }
-        saveSettingsLocal();
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(schedules));
-        } catch (err) {
-          console.warn(err);
-        }
-        return true;
+      } catch (err) {
+        console.warn('Firestore 연결 실패, 서버 API로 재시도:', err);
+      }
+
+      try {
+        const data = await fetchJsonStore(storeApiUrl());
+        if (!data) return false;
+        applyStoreData(data);
+        return 'updated';
       } catch (err) {
         console.warn('공용 저장소 연결 실패, 로컬 데이터 사용:', err);
         return false;
@@ -2433,9 +2561,11 @@
     }
 
     async function fetchScheduleText(targetUrl) {
+      const encoded = encodeURIComponent(targetUrl);
       const attempts = [
         () => fetch(targetUrl, { credentials: 'include', cache: 'no-store' }),
-        () => fetch(scheduleProxyUrl(targetUrl), { cache: 'no-store' })
+        () => fetch(scheduleProxyUrl(targetUrl), { cache: 'no-store' }),
+        () => fetch(`${FALLBACK_API_ORIGIN}/api/schedules?url=${encoded}`, { cache: 'no-store' })
       ];
       let lastError = null;
       for (const run of attempts) {
@@ -2494,9 +2624,22 @@
       return `http://127.0.0.1:8765/api/seminar-places?year=${encodeURIComponent(year)}`;
     }
 
+    async function fetchViaProxy(primaryUrl, fallbackUrl) {
+      try {
+        const res = await fetch(primaryUrl, { cache: 'no-store' });
+        if (res.ok) return res;
+      } catch (err) {
+        console.warn('기본 프록시 실패:', err);
+      }
+      return fetch(fallbackUrl, { cache: 'no-store' });
+    }
+
     async function fetchSeminarPlaces(year) {
       try {
-        const res = await fetch(placesProxyUrl(year), { cache: 'no-store' });
+        const res = await fetchViaProxy(
+          placesProxyUrl(year),
+          `${FALLBACK_API_ORIGIN}/api/seminar-places?year=${encodeURIComponent(year)}`
+        );
         if (!res.ok) return {};
         const data = await res.json();
         return data && typeof data === 'object' ? data : {};
@@ -2511,7 +2654,10 @@
       const targets = events.filter((ev) => ev.source === 'seminar' && ev.remoteId);
       const results = await Promise.all(targets.map(async (ev) => {
         try {
-          const res = await fetch(detailProxyUrl(ev.remoteId), { cache: 'no-store' });
+          const res = await fetchViaProxy(
+            detailProxyUrl(ev.remoteId),
+            `${FALLBACK_API_ORIGIN}/api/seminar-detail?id=${encodeURIComponent(ev.remoteId)}`
+          );
           if (!res.ok) return null;
           const data = await res.json();
           return { id: ev.id, remoteId: ev.remoteId, data };
@@ -2618,9 +2764,9 @@
         updateSyncStatus(
           'error',
           '김해교회 일정을 불러오지 못했습니다.',
-          'start.bat 으로 페이지를 연 뒤 다시 시도해 주세요.'
+          '잠시 후 [일정 가져오기]를 다시 눌러 주세요.'
         );
-        showToast('김해교회 일정을 불러오지 못했습니다. start.bat 으로 페이지를 열어 주세요.', true);
+        showToast('김해교회 일정을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.', true);
         return;
       }
 
@@ -2696,7 +2842,6 @@
         currentYear -= 1;
       }
       renderAll();
-      syncChurchSchedules(currentYear);
     });
 
     document.getElementById('btnNextMonth').addEventListener('click', () => {
@@ -2706,14 +2851,12 @@
         currentYear += 1;
       }
       renderAll();
-      syncChurchSchedules(currentYear);
     });
 
     document.getElementById('btnToday').addEventListener('click', () => {
       currentYear = SYSTEM_TODAY.getFullYear();
       currentMonth = SYSTEM_TODAY.getMonth();
       renderAll();
-      syncChurchSchedules(currentYear);
     });
 
     // 달력보기 | 목록보기 전환 (중간 구분선 divide-x 유지)
@@ -3041,21 +3184,39 @@
       if (e.target === syncModalBackdrop) closeSyncModal();
     });
 
-    // 앱 초기화: 공용 저장소 → 로컬 백업 → 김해교회 일정
-    (async function initApp() {
+    // 다른 기기/탭에서 저장된 변경을 실시간 반영 (내가 저장한 것·같은 버전은 무시)
+    function watchSharedStore() {
+      firestoreStoreDoc.onSnapshot((snap) => {
+        if (!snap.exists || snap.metadata.hasPendingWrites) return;
+        const data = snap.data();
+        const version = data && data.updatedAt;
+        if (!version || version === knownStoreVersion || version === lastPushedVersion) return;
+        applyStoreData(data);
+        refreshManagerOptions();
+        renderAll();
+      }, (err) => console.warn('실시간 구독 실패:', err));
+    }
+
+    // 앱 초기화: 로컬 캐시로 즉시 표시 → 백그라운드에서 변경분만 확인
+    // (김해교회 일정은 설정의 [일정 가져오기]를 눌렀을 때만 가져옵니다)
+    (function initApp() {
       loadRemoteMetaCache();
-      const sharedOk = await pullSharedStore();
-      if (!sharedOk) {
-        loadSettings();
-        loadSchedules();
-      }
+      loadKnownStoreVersion();
+      loadSettings();
+      loadSchedules();
       refreshManagerOptions();
       updateRotateButton();
       renderAll();
-      if (sharedOk) {
-        showToast('공용 저장소에서 일정·방송담당자를 불러왔습니다.');
-      }
-      syncChurchSchedules(currentYear);
+
+      pullSharedStore().then((result) => {
+        if (result === 'updated') {
+          refreshManagerOptions();
+          renderAll();
+        } else if (!result && !schedules.length) {
+          renderAll();
+        }
+        watchSharedStore();
+      });
     })();
   </script>
 </body>

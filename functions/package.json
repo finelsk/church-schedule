@@ -1,0 +1,13 @@
+{
+  "name": "church-schedule-functions",
+  "description": "김해교회 일정 API 프록시",
+  "engines": {
+    "node": "22"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.7.0",
+    "firebase-functions": "^6.3.0"
+  },
+  "private": true
+}
